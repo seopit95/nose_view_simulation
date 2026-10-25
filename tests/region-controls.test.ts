@@ -136,20 +136,18 @@ it('코·입술 간격이 짧아도 코끝과 비주를 함께 올릴 때 경계
   }
 });
 
-it('256개 혼합 끝값에도 유한 좌표·영역 밖·입술 보호와 뒤집히지 않는 표본 격자를 유지한다', () => {
+it.each(Array.from({ length: 256 }, (_, combination) => combination))('혼합 끝값 조합 %i는 유한 좌표·영역 밖·입술 보호와 뒤집히지 않는 표본 격자를 유지한다', combination => {
   const f = quality().frame!;
-  for (let combination = 0; combination < 256; combination++) {
-    const a = Object.fromEntries(Object.keys(ZERO).map((key, index) => [key, combination & (1 << index) ? 100 : -100]));
-    expect(inverseWarp({ x: 1.2, y: .2 }, a, f.profile, f.regions)).toEqual({ x: 1.2, y: .2 });
-    const lip = local(sample.points[0], f);
-    expect(inverseWarp(lip, a, f.profile, f.regions)).toEqual(lip);
-    let minimum = Infinity;
-    for (let x = -.95; x <= .95; x += .035) for (let y = -.8; y <= .8; y += .035) {
-      const p = inverseWarp({ x, y }, a, f.profile, f.regions), dx = inverseWarp({ x: x + .0001, y }, a, f.profile, f.regions), dy = inverseWarp({ x, y: y + .0001 }, a, f.profile, f.regions);
-      const determinant = ((dx.x - p.x) * (dy.y - p.y) - (dy.x - p.x) * (dx.y - p.y)) / 1e-8;
-      minimum = Math.min(minimum, determinant);
-    }
-    expect(Number.isFinite(minimum)).toBe(true);
-    expect(minimum, JSON.stringify(a)).toBeGreaterThan(.05);
+  const a = Object.fromEntries(Object.keys(ZERO).map((key, index) => [key, combination & (1 << index) ? 100 : -100]));
+  expect(inverseWarp({ x: 1.2, y: .2 }, a, f.profile, f.regions)).toEqual({ x: 1.2, y: .2 });
+  const lip = local(sample.points[0], f);
+  expect(inverseWarp(lip, a, f.profile, f.regions)).toEqual(lip);
+  let minimum = Infinity;
+  for (let x = -.95; x <= .95; x += .035) for (let y = -.8; y <= .8; y += .035) {
+    const p = inverseWarp({ x, y }, a, f.profile, f.regions), dx = inverseWarp({ x: x + .0001, y }, a, f.profile, f.regions), dy = inverseWarp({ x, y: y + .0001 }, a, f.profile, f.regions);
+    const determinant = ((dx.x - p.x) * (dy.y - p.y) - (dy.x - p.x) * (dx.y - p.y)) / 1e-8;
+    minimum = Math.min(minimum, determinant);
   }
+  expect(Number.isFinite(minimum)).toBe(true);
+  expect(minimum, JSON.stringify(a)).toBeGreaterThan(.05);
 });
