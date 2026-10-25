@@ -60,7 +60,7 @@ export default function App() {
   }
   function clearSettings(preserveFilter = false) {
     const saved = preferencesRef.current, look = preserveFilter ? filterRef.current : null;
-    if (!preserveFilter) { filterRef.current = null; setFilterLook(null); }
+    if (!preserveFilter) { filterRef.current = null; setFilterLook(null); pipeline.current?.setFilterMode(false); }
     setSelectedNoseId(look?.nosePresetId ?? saved.defaultNoseId);
     setAdjustments({ ...(look?.adjustments ?? (saved.autoNose ? getNosePreset(saved).adjustments : ZERO)) }); setBeauty({ ...(look?.beauty ?? saved.beauty) });
     setSlots([null, null, null]); setExportImage(null); setSettingsOpen(false); setSelectedControl(undefined);
@@ -193,6 +193,7 @@ export default function App() {
     if (filter && (!working || connecting)) return;
     const look = filter ? filterRef.current ?? { adjustments: { ...adjustments }, beauty: { ...beauty }, nosePresetId: selectedNoseId } : null;
     filterRef.current = look; setFilterLook(look); setHold(false);
+    pipeline.current?.setFilterMode(filter);
   }
   const status = connecting ? '웹캠 연결 중…' : error ? '연결 상태 확인' : engine === 'loading' ? '얼굴 추적 준비 중…' :
     paused ? '화면 일시정지' : activeQuality ? isFilter && activeQuality.ok ? filterStrength === 1 ? '실시간 필터 적용 중' : filterStrength > 0 ? '각도에 맞춰 코 보정을 줄이고 있습니다' : '얼굴을 정면으로 돌려 주세요' : QUALITY_TEXT[activeQuality.reason] : source === 'off' ? '카메라 연결 대기' : '얼굴을 확인하고 있습니다';
@@ -290,7 +291,7 @@ export default function App() {
         </section>
         <div className="under-preview"><div className="preview-options">{!isFilter && <label><input type="checkbox" checked={guide} onChange={e => setGuide(e.target.checked)}/>조절 영역 표시</label>}<label><input type="checkbox" disabled={source !== 'camera'} checked={mirror} onChange={e => setMirror(e.target.checked)}/>거울 보기</label></div><details className="camera-status"><summary>촬영 상태</summary><p>{source === 'camera' ? !hasFrame ? '웹캠 연결 유지 · 영상 대기' : paused ? `${resolution} · 정지 프레임 · 웹캠 연결 유지` : `${metrics.fps} fps · 프레임 처리 ${metrics.ms} ms · ${resolution}` : '카메라가 꺼져 있습니다'}</p></details></div>
         {filterLook && <details className="filter-summary control-details" aria-label="고정된 필터 설정"><summary>적용된 설정 보기</summary><span>{NOSE_CONTROLS.map(({ key, label }) => `${label} ${displayAdjustments[key] > 0 ? '+' : ''}${displayAdjustments[key]}`).join(' · ')}</span><small>{beautyLabel(displayBeauty)}</small></details>}
-        <div className="simulation-notice"><Icon name="info" size={18}/><p><strong>가상 시뮬레이션이며, 실제 수술 결과와 다를 수 있습니다.</strong><span>{isFilter ? '옆모습을 따라 코 윤곽을 표현합니다. 얼굴 추적이 끊기면 코 변형을 멈추며 화면 톤은 유지됩니다.' : '정면 영상의 2D 윤곽을 조절하는 시제품입니다. 코의 실제 높이·구조·수술 가능성을 예측하지 않습니다.'}</span></p></div>
+        <div className="simulation-notice"><Icon name="info" size={18}/><p><strong>가상 시뮬레이션이며, 실제 수술 결과와 다를 수 있습니다.</strong><span>{isFilter ? '추적이 잠깐 흔들리면 마지막 화면을 최대 0.3초 유지합니다. 오래 끊기면 코 보정을 멈추고 안정적으로 인식된 뒤 다시 적용합니다.' : '정면 영상의 2D 윤곽을 조절하는 시제품입니다. 코의 실제 높이·구조·수술 가능성을 예측하지 않습니다.'}</span></p></div>
       </main>
 
       <aside className="right-panel"><div className="control-scroll"><div className="section-heading"><span className="step-number">02</span><h2>윤곽 조절</h2></div><p className="panel-intro">작은 변화부터 천천히 살펴보세요.</p>

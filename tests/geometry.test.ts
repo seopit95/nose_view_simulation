@@ -11,7 +11,7 @@ Object.assign(points, {
 });
 const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -50, 1];
 
-it('필터는 좌우 회전에서 강도를 유지하고 상하/기울기 경계에서만 약해진다', () => {
+it('필터는 정면과 완전 측면의 강도를 유지하고 자세의 감쇠 경계를 지킨다', () => {
   const at = (yaw: number, pitch = 0, roll = 0) => {
     const m = [...identity], y = yaw * Math.PI / 180, p = pitch * Math.PI / 180, r = roll * Math.PI / 180;
     m[8] = Math.sin(y) * Math.cos(p); m[9] = -Math.sin(p); m[10] = Math.cos(y) * Math.cos(p);

@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import sample from './fixtures/synthetic-landmarks.json';
 import { evaluateFace, inverseWarp, liveFilterStrength } from '../src/core/geometry';
 
 // Rotate actual 3D coordinates, including depth. A 2D image rotation only tests roll.
@@ -7,9 +8,9 @@ Object.assign(front, { 1: { x: .5, y: .53, z: -.12 }, 2: { x: .5, y: .58, z: -.0
   168: { x: .5, y: .4, z: -.03 }, 98: { x: .44, y: .55, z: -.05 }, 327: { x: .56, y: .55, z: -.05 },
   33: { x: .35, y: .39, z: 0 }, 263: { x: .65, y: .39, z: 0 }, 10: { x: .5, y: .16, z: 0 },
   152: { x: .5, y: .83, z: 0 }, 234: { x: .26, y: .5, z: 0 }, 454: { x: .74, y: .5, z: 0 } });
-function at(yaw: number) {
+function at(yaw: number, source = front) {
   const angle = yaw * Math.PI / 180, c = Math.cos(angle), s = Math.sin(angle);
-  const points = front.map(p => ({ x: .5 + (p.x - .5) * c - p.z * s, y: p.y, z: (p.x - .5) * s + p.z * c }));
+  const points = source.map(p => ({ x: .5 + (p.x - .5) * c - p.z * s, y: p.y, z: (p.x - .5) * s + p.z * c }));
   const matrix = [c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, -50, 1];
   return { points, matrix, quality: evaluateFace([points], [matrix], 960, 960, 'filter') };
 }
@@ -21,6 +22,54 @@ it('실제3D 좌표가 옆으로 회전하고 눈 간격이0이 되어도90도 �
     expect(liveFilterStrength(quality)).toBe(1);
     expect(quality.frame!.width).toBeGreaterThan(60);
     if (Math.abs(yaw) > 20) expect(evaluateFace([points], [matrix], 960, 960).ok).toBe(false);
+  }
+});
+
+it('완전 측면에서 추정 각도가90도를 오가도 현재 프레임의 변형 강도를 유지한다', () => {
+  for (const direction of [-1, 1]) {
+    for (const yaw of [89.8, 90.2, 89.9, 90.1, 89.7, 92, 94.5, 95]) {
+      const { points, matrix, quality } = at(yaw * direction);
+      expect(quality.ok, `${yaw * direction}°: ${quality.reason}`).toBe(true);
+      expect(liveFilterStrength(quality)).toBe(1);
+      expect(evaluateFace([points], [matrix], 960, 960).frame).toBeNull();
+    }
+  }
+});
+
+it('측면의 숨은 얼굴 외곽이 화면 밖이어도 현재 코 영역이 안에 있으면 필터를 유지한다', () => {
+  for (const yaw of [-90, -45, 45, 90]) {
+    const { points, matrix } = at(yaw);
+    points[yaw > 0 ? 234 : 454].x = yaw > 0 ? -.01 : 1.01;
+    expect(evaluateFace([points], [matrix], 960, 960, 'filter').ok).toBe(true);
+    expect(evaluateFace([points], [matrix], 960, 960).ok).toBe(false);
+    const shifted = points.map(p => ({ ...p, x: p.x + Math.sign(yaw) * .4 }));
+    expect(evaluateFace([shifted], [matrix], 960, 960, 'filter').reason).toBe('cropped');
+  }
+});
+
+it('코 기준점이 화면 안에 있어도 실제 측면 변형 타원이 잘리면 차단한다', () => {
+  for (const yaw of [-90, 90]) {
+    const { points, matrix, quality } = at(yaw);
+    const shift = (yaw > 0 ? .87 : .13) - quality.frame!.center.x / 960;
+    const shifted = points.map(p => ({ ...p, x: p.x + shift }));
+    for (const i of [1, 2, 168]) {
+      expect(shifted[i].x).toBeGreaterThan(.025); expect(shifted[i].x).toBeLessThan(.975);
+    }
+    expect(evaluateFace([shifted], [matrix], 960, 960, 'filter').reason).toBe('cropped');
+  }
+});
+
+it('측면 여유 범위 이후에는 강도가 연속적으로 줄고 뒤통수 방향은 차단한다', () => {
+  for (const direction of [-1, 1]) {
+    const strengths = [95, 96, 97.5, 99, 99.9, 100, 105, 180].map(yaw => liveFilterStrength(at(yaw * direction).quality));
+    expect(strengths[0]).toBe(1);
+    expect(strengths[1]).toBeGreaterThan(.8);
+    expect(strengths[2]).toBeCloseTo(.5);
+    expect(strengths[3]).toBeGreaterThan(0);
+    expect(strengths[4]).toBeLessThan(.002);
+    expect(strengths.slice(5)).toEqual([0, 0, 0]);
+    for (let i = 1; i < strengths.length; i++) expect(strengths[i]).toBeLessThanOrEqual(strengths[i - 1]!);
+    expect(at(105 * direction).quality.frame).toBeNull();
   }
 });
 
@@ -88,5 +137,21 @@ it('정면에서 측면으로 넘어가는 경계의0폭과 극소폭을 거부�
     const { matrix } = at(yaw), points = front.map(p => ({ ...p }));
     points[98] = { x: .5, y: .55, z: -.05 }; points[327] = { x: .5, y: .55, z: .07 };
     expect(evaluateFace([points], [matrix], 960, 960, 'filter').reason).toBe('invalid');
+  }
+});
+
+
+it.each([-1, 1])('회전 방향 %s: 볼 외곽 추정만 흔들려도 코 돌출 방향과 현재 코 기하를 유지한다', direction => {
+  for (const angle of [75, 89.9, 90, 90.1, 95]) for (const source of [front, sample.points]) {
+    const yaw = angle * direction, { points, matrix, quality } = at(yaw, source);
+    for (const cheek of [234, 454]) for (const x of [-.01, .1, .5, .9, 1.01]) {
+      const shifted = points.map(p => ({ ...p })); shifted[cheek].x = x;
+      const current = evaluateFace([shifted], [matrix], 960, 960, 'filter');
+      expect(current.ok, `${yaw}/${cheek}/${x}: ${current.reason}`).toBe(true);
+      expect(current.frame, `${yaw}/${cheek}/${x}`).toEqual(quality.frame);
+      const position = { x: 0, y: -.26 };
+      const moved = inverseWarp(position, { projection: 100 }, current.frame!.profile);
+      expect(Math.sign(moved.x - position.x)).toBe(-Math.sign(yaw));
+    }
   }
 });

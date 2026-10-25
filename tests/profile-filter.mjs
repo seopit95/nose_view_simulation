@@ -27,11 +27,12 @@ await page.addInitScript(sample => {
       if (message.type === 'init') { queueMicrotask(() => this.onmessage?.({ data: { type: 'ready', delegate: 'GPU' } })); return; }
       const state = window.__profile, rad = state.yaw * Math.PI / 180, c = Math.cos(rad), s = Math.sin(rad);
       const face = (state.detailed ? sample : base).map(p => ({ x: .5 + (p.x - .5) * c - p.z * s, y: p.y, z: (p.x - .5) * s + p.z * c }));
+      if (state.cheekX !== undefined) face[state.yaw > 0 ? 454 : 234].x = state.cheekX;
       if (state.invalidRegion) face[79].x = NaN;
       if (state.shortLip) Object.assign(face[0], { x: .505384814542362, y: .571635533285865 });
       const data = { ...message, type: 'result', faces: Array.from({ length: state.faces }, () => face),
         matrices: [[c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, -50, 1]], inferenceMs: 0 };
-      queueMicrotask(() => { if (this.stopped) message.bitmap.close(); else { state.delivered++; this.onmessage?.({ data }); } });
+      queueMicrotask(() => { if (this.stopped) message.bitmap.close(); else { state.delivered++; state.lastFaces = data.faces.length; this.onmessage?.({ data }); } });
     }
     terminate() { this.stopped = true; }
   };
@@ -88,6 +89,39 @@ try {
   }
   check('Known ±60/90° landmarks keep actual GPU deformation local, project bridge contour in opposite directions, and preserve strict consultation/export gates', output);
 
+  const jitter = {};
+  for (const direction of [-1, 1]) {
+    for (const angle of [89.8, 90.2, 89.9, 90.1, 94.5]) {
+      const yaw = angle * direction;
+      await change(yaw); await expect(page.locator('.tracking-status')).toHaveText('실시간 필터 적용 중');
+      await pixels('jitterModified'); await tab('상담 시뮬레이션').click();
+      await expect(button('비교 이미지 저장')).toBeDisabled(); await button('원본').click(); await pixels('jitterSource');
+      const delta = await difference('jitterSource', 'jitterModified');
+      assert.ok(delta.changed > 1000, `profile jitter ${yaw}: ${JSON.stringify(delta)}`);
+      assert.equal(Math.sign(delta.signed), -direction); assert.equal(delta.outside, 0);
+      jitter[yaw] = delta; await tab('실시간 필터').click();
+    }
+  }
+  check('Current-frame GPU warp remains applied across repeated ±90° estimation crossings while consultation/export stay blocked', jitter);
+
+  const cheekStability = {};
+  await page.evaluate(() => { window.__profile.detailed = true; });
+  for (const mirror of [false, true]) {
+    await page.getByLabel('거울 보기', { exact: true }).setChecked(mirror);
+    for (const yaw of [-90.1, -90, -89.9, 89.9, 90, 90.1]) {
+      await page.evaluate(() => { delete window.__profile.cheekX; });
+      await change(yaw); await pixels('cheekBaseline');
+      await page.evaluate(yaw => { window.__profile.cheekX = yaw > 0 ? .9 : .1; }, yaw);
+      await change(yaw); await pixels('cheekShifted');
+      const unchanged = await page.evaluate(() => window.__pixels.cheekBaseline.data.every((v, i) => v === window.__pixels.cheekShifted.data[i]));
+      assert.equal(unchanged, true, `cheek jitter at ${yaw}°, mirror ${mirror}`);
+      cheekStability[`${yaw}/${mirror}`] = unchanged;
+    }
+  }
+  await page.evaluate(() => { delete window.__profile.cheekX; window.__profile.detailed = false; });
+  await page.getByLabel('거울 보기', { exact: true }).uncheck();
+  check('Cheek-only landmark jitter across ±90° preserves exact current-frame GPU pixels with mirror on/off', cheekStability);
+
   await change(0); await tab('상담 시뮬레이션').click(); await slider('옆모습 콧대').fill('0');
   const tipResults = {};
   for (const amount of [-100, 100]) {
@@ -128,8 +162,32 @@ try {
 
   await change(0); await tab('상담 시뮬레이션').click(); await slider('옆모습 콧대').fill('100');
   await tab('실시간 필터').click();
+  await change(90); await expect(page.locator('.tracking-status')).toHaveText('실시간 필터 적용 중');
+  const continuity = await page.evaluate(async () => {
+    const canvas = document.querySelector('[data-testid=simulation-canvas]');
+    const copy = document.createElement('canvas'); copy.width = copy.height = 64; const ctx = copy.getContext('2d');
+    const signature = () => { ctx.drawImage(canvas, 0, 0, 64, 64); return ctx.getImageData(0, 0, 64, 64).data; };
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const baseline = signature(), start = performance.now(); let missingAt = null, recovered = false, checked = 0, changes = 0, misses = 0;
+    window.__profile.faces = 0;
+    while (performance.now() - start < 260) {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      if (window.__profile.lastFaces === 0) { missingAt ??= performance.now(); misses++; }
+      if (missingAt !== null && performance.now() - missingAt >= 65) window.__profile.faces = 1;
+      if (missingAt !== null && window.__profile.lastFaces === 1) recovered = true;
+      const current = signature(); checked++;
+      if (current.some((value, i) => value !== baseline[i])) changes++;
+    }
+    window.__profile.faces = 1;
+    return { checked, changes, misses, recovered, duration: performance.now() - start };
+  });
+  assert.ok(continuity.misses > 0 && continuity.recovered, JSON.stringify(continuity));
+  assert.equal(continuity.changes, 0, JSON.stringify(continuity));
+  check('Brief real Pipeline delivery losses keep the exact corrected GPU image and recover without an off frame', continuity);
   for (const faces of [0, 2]) {
-    await change(90, faces); await pixels('blocked'); await tab('상담 시뮬레이션').click(); await button('원본').click(); await pixels('source');
+    await change(90, faces);
+    await expect(page.locator('.tracking-status')).toHaveText(faces === 0 ? '얼굴을 화면 가운데에 맞춰 주세요' : '한 분만 화면에 들어와 주세요');
+    await pixels('blocked'); await tab('상담 시뮬레이션').click(); await button('원본').click(); await pixels('source');
     assert.equal((await difference('source', 'blocked')).changed, 0); await tab('실시간 필터').click();
   }
   await change(90, 1); await expect(page.locator('.tracking-status')).toHaveText('실시간 필터 적용 중');
@@ -184,7 +242,7 @@ try {
   await button('새 상담').click(); await button('새 상담 시작').click();
   await expect(page.locator('.tracking-status')).toHaveText('카메라 연결 대기');
   await expect(page.locator('.photo-stage')).not.toHaveClass(/has-frame/);
-  check('No/multiple-face responses clear profile warp immediately, recovery reapplies current settings, and new consultation clears the preview');
+  check('Sustained no-face responses clear profile warp after bounded holding, multiple faces block immediately, recovery reapplies current settings, and new consultation clears the preview');
 } catch (error) {
   report.failure = error.stack ?? String(error); process.exitCode = 1; console.error(error);
   await page.screenshot({ path: 'qa/profile-filter-failure.png', fullPage: true }).catch(() => {});

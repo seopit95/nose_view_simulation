@@ -5,7 +5,7 @@ export type NoseProfile = { turn: number; tip: Point };
 export type NoseRegion = { center: Point; radius: Point; visibility: number };
 export type NoseRegions = { tip: NoseRegion; alar: [NoseRegion, NoseRegion]; nostrils: [NoseRegion, NoseRegion]; columella: NoseRegion; lipY: number };
 export type NoseFrame = { center: Point; axis: Point; width: number; height: number; profile?: NoseProfile; regions?: NoseRegions };
-export type QualityReason = 'ready' | 'missing' | 'multiple' | 'pose' | 'cropped' | 'small' | 'invalid';
+export type QualityReason = 'ready' | 'missing' | 'multiple' | 'pose' | 'cropped' | 'small' | 'invalid' | 'recovering';
 export type Quality = { ok: boolean; reason: QualityReason; frame: NoseFrame | null; yaw: number; pitch: number; roll: number };
 
 export const QUALITY_TEXT: Record<QualityReason, string> = {
@@ -13,6 +13,7 @@ export const QUALITY_TEXT: Record<QualityReason, string> = {
   multiple: '한 분만 화면에 들어와 주세요', pose: '얼굴을 정면으로 돌려 주세요',
   cropped: '얼굴 전체가 보이도록 맞춰 주세요', small: '카메라에 조금 더 가까이 와 주세요',
   invalid: '얼굴을 다시 확인하고 있습니다',
+  recovering: '얼굴 추적을 안정화하고 있습니다',
 };
 
 /** Local inverse UV deformation, in nose-width / nose-height units. No physical measurements. */
@@ -52,6 +53,9 @@ export function inverseWarp(p: Point, input: Partial<Adjustments>, profile?: Nos
 }
 
 const smooth = (value: number) => { const t = Math.max(0, Math.min(1, value)); return t * t * (3 - 2 * t); };
+// Profile estimates jitter across 90°. Keep a small margin, then fade before
+// rejecting the pose; every anchor still comes from the current frame.
+const PROFILE_YAW_FULL = 95, PROFILE_YAW_LIMIT = 100;
 
 /** Geometric regions, not a pixel segmentation of nostril openings. */
 export function noseRegions(points: Point[], frame: NoseFrame, width: number, height: number): NoseRegions | undefined {
@@ -97,15 +101,23 @@ function evaluateFilter(p: Point[], m: number[], width: number, height: number):
   const rollRadians = eyeRoll * (1 - blend) + noseRoll * blend;
   const roll = rollRadians * 180 / Math.PI;
   const fail = (reason: QualityReason): Quality => ({ ok: false, reason, frame: null, yaw, pitch, roll });
-  if (Math.abs(yaw) > 90.001 || Math.abs(pitch) > 30 || Math.abs(roll) > 50) return fail('pose');
-  if ([1, 2, 168, 10, 152, 234, 454].some(i => p[i].x < .025 || p[i].x > .975 || p[i].y < .025 || p[i].y > .975)) return fail('cropped');
+  const pass = (frame: NoseFrame): Quality => {
+    // A projected hidden cheek may leave the image in profile. Check the
+    // actual deformation ellipse instead; never warp a nose cut by the image.
+    const rx = Math.hypot(.95 * frame.width * frame.axis.x, .82 * frame.height * frame.axis.y);
+    const ry = Math.hypot(.95 * frame.width * frame.axis.y, .82 * frame.height * frame.axis.x);
+    if (frame.center.x - rx < width * .025 || frame.center.x + rx > width * .975 ||
+      frame.center.y - ry < height * .025 || frame.center.y + ry > height * .975) return fail('cropped');
+    return { ok: true, reason: 'ready', yaw, pitch, roll, frame };
+  };
+  if (Math.abs(yaw) >= PROFILE_YAW_LIMIT || Math.abs(pitch) > 30 || Math.abs(roll) > 50) return fail('pose');
+  if ([1, 2, 168, ...(blend === 0 ? [10, 152, 234, 454] : [])].some(i => p[i].x < .025 || p[i].x > .975 || p[i].y < .025 || p[i].y > .975)) return fail('cropped');
   const faceHeight = distance(pixel(10), pixel(152)), inferenceScale = Math.min(1, 960 / Math.max(width, height));
   if (faceHeight * inferenceScale < 150 || faceHeight / height < .23) return fail('small');
   const projectedWidth = distance(pixel(98), pixel(327));
   if (noseHeight < 12 || noseHeight > faceHeight * .5 || (blend === 0 && (eyeSpan < 8 || projectedWidth < 8 || projectedWidth > eyeSpan || noseHeight > eyeSpan * 1.5))) return fail('invalid');
   const center = { x: (top.x + bottom.x) / 2, y: (top.y + bottom.y) / 2 };
-  if (blend === 0) return { ok: true, reason: 'ready', yaw, pitch, roll,
-    frame: { center, axis: { x: (right.x - left.x) / eyeSpan, y: (right.y - left.y) / eyeSpan }, width: projectedWidth, height: noseHeight } };
+  if (blend === 0) return pass({ center, axis: { x: (right.x - left.x) / eyeSpan, y: (right.y - left.y) / eyeSpan }, width: projectedWidth, height: noseHeight });
   if ([1, 2, 168, 98, 327].some(i => !Number.isFinite(p[i].z))) return fail('invalid');
   const depthWidth = Math.hypot((p[98].x - p[327].x) * width, (p[98].y - p[327].y) * height, (p[98].z! - p[327].z!) * width);
   if (depthWidth < 8 || depthWidth > faceHeight * .4) return fail('invalid');
@@ -118,13 +130,13 @@ function evaluateFilter(p: Point[], m: number[], width: number, height: number):
   const noseWidth = projectedWidth * (1 - blend) + profileWidth * blend;
   if (noseWidth < 8) return fail('invalid');
   center.x += axis.x * tipOffset * .2 * blend; center.y += axis.y * tipOffset * .2 * blend;
-  const cheeks = { x: (p[234].x + p[454].x) / 2 * width, y: (p[234].y + p[454].y) / 2 * height };
-  const direction = (tip.x - cheeks.x) * axis.x + (tip.y - cheeks.y) * axis.y;
+  // Hidden cheek estimates can cross the tip in profile. Use the same current
+  // pose that gates the frame so neither projection nor visible-side selection flips.
   const localTip = { x: ((tip.x - center.x) * axis.x + (tip.y - center.y) * axis.y) / noseWidth,
     y: (-(tip.x - center.x) * axis.y + (tip.y - center.y) * axis.x) / noseHeight };
   if (Math.abs(localTip.x) > .8 || Math.abs(localTip.y) > .7) return fail('invalid');
-  return { ok: true, reason: 'ready', yaw, pitch, roll, frame: { center, axis, width: noseWidth, height: noseHeight,
-    profile: { turn: (direction < 0 ? -1 : 1) * blend, tip: localTip } } };
+  return pass({ center, axis, width: noseWidth, height: noseHeight,
+    profile: { turn: Math.sign(yaw) * blend, tip: localTip } });
 }
 
 /** Conservative preview gates; this is not a calibrated medical pose/occlusion estimator. */
@@ -168,9 +180,10 @@ export function evaluateFace(faces: Point[][], matrices: number[][], width: numb
   };
 }
 
-/** Yaw does not fade a valid profile. Pitch/roll retain their existing limits. */
+/** Keep full profiles stable; fade the estimation margin before the pose gate. */
 export function liveFilterStrength(quality: Quality | null): number {
   if (!quality?.ok || !quality.frame || ![quality.yaw, quality.pitch, quality.roll].every(Number.isFinite)) return 0;
-  const t = Math.max(0, Math.min(1, Math.max((Math.abs(quality.pitch) - 20) / 10, (Math.abs(quality.roll) - 30) / 20)));
-  return 1 - t * t * (3 - 2 * t);
+  const t = Math.max((Math.abs(quality.yaw) - PROFILE_YAW_FULL) / (PROFILE_YAW_LIMIT - PROFILE_YAW_FULL),
+    (Math.abs(quality.pitch) - 20) / 10, (Math.abs(quality.roll) - 30) / 20);
+  return 1 - smooth(t);
 }
