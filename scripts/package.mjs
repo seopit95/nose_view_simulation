@@ -16,6 +16,13 @@ const packages = await packager({
   download: { checksums },
   dir: root, out: output, platform: process.platform, arch: process.arch,
   asar: true, prune: false, name: 'NoseView', executableName: 'NoseView', appBundleId: 'local.noseview.prototype',
+  // Electron's original ad-hoc seal is invalid after renaming and editing Info.plist.
+  // Re-sign nested code and the final app for local testing. This is not Developer ID notarization.
+  ...(process.platform === 'darwin' ? { osxSign: {
+    identity: '-', identityValidation: false,
+    preAutoEntitlements: false, preEmbedProvisioningProfile: false,
+    optionsForFile: () => ({ hardenedRuntime: false, timestamp: false }),
+  }} : {}),
   icon: path.join(root, 'public/assets/app-icon'), appCategoryType: 'public.app-category.healthcare-fitness',
   extendInfo: { NSCameraUsageDescription: 'NoseView는 코 윤곽을 실시간으로 비교하기 위해 사용자가 선택한 웹캠을 사용합니다. 영상은 자동 저장되지 않습니다.' },
   ignore: [/^\/(?!dist(?:\/|$)|desktop(?:\/|$)|package\.json$|THIRD_PARTY_NOTICES\.md$|licenses(?:\/|$)).*/],
@@ -31,6 +38,7 @@ const run = (command, args, env = process.env) => new Promise((resolve, reject) 
   child.once('error', reject);
   child.once('exit', code => code === 0 ? resolve() : reject(new Error(`${command} exited ${code}`)));
 });
+if (process.platform === 'darwin') await run('/usr/bin/codesign', ['--verify', '--deep', '--strict', application]);
 if (!process.argv.includes('--no-zip')) {
   if (process.platform === 'darwin') await run('ditto', ['-c', '-k', '--sequesterRsrc', '--keepParent', application, zip]);
   else await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
