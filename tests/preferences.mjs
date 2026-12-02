@@ -12,8 +12,8 @@ let app, page;
 const button = name => page.getByRole('button', { name, exact: true });
 const slider = name => page.getByRole('slider', { name, exact: true });
 const ready = async () => { await connectSyntheticCamera(page); await expandControls(page); };
-const noseControls = [['width', '콧볼 폭'], ['bridge', '콧대 폭'], ['projection', '옆모습 콧대'], ['tip', '코끝 상하'], ['tipSize', '코끝 크기'], ['alarLift', '콧날개 상하'], ['nostrilExposure', '콧구멍 윗선'], ['columella', '비주 상하']];
-const savedNose = { width: -32, bridge: -24, projection: 36, tip: 21, tipSize: -27, alarLift: 18, nostrilExposure: -22, columella: 13 };
+const noseControls = [['width', '콧볼 폭(외측)'], ['bridge', '콧대 폭'], ['projection', '옆모습 콧대'], ['tip', '코끝 상하'], ['tipSize', '코끝 크기'], ['alarLift', '콧날개 상하'], ['nostrilExposure', '콧구멍 윗선'], ['columella', '비주 상하'], ['nostrilWidth', '콧볼 폭(내측)']];
+const savedNose = { width: -32, bridge: -24, projection: 36, tip: 21, tipSize: -27, alarLift: 18, nostrilExposure: -22, columella: 13, nostrilWidth: -37 };
 async function expectNose(value, prefix = '') { for (const [key, label] of noseControls) await expect(slider(`${prefix}${label}`)).toHaveValue(String(value[key])); }
 const check = (name, detail) => { report.checks.push({ name, detail }); console.log('PASS', name, detail ?? ''); };
 async function start() {
@@ -38,7 +38,7 @@ try {
   await start();
   await button('보정 없음').click(); await button('원본').click(); await pixels('initial');
   await button('선택한 타입 적용').click();
-  await expectNose({ width: -18, bridge: -10, projection: 10, tip: 8, tipSize: 0, alarLift: 0, nostrilExposure: 0, columella: 0 });
+  await expectNose({ width: -18, bridge: -10, projection: 10, tip: 8, tipSize: 0, alarLift: 0, nostrilExposure: 0, columella: 0, nostrilWidth: 0 });
   await button('가상 보기').click(); await pixels('preset'); assert.ok(await diff('initial', 'preset') > 1000);
   for (const [key, label] of noseControls) await slider(label).fill(String(key === 'tip' ? 18 : savedNose[key]));
   await slider('화면 밝기').fill('26'); await slider('채도').fill('-15'); await slider('그림자').fill('22');
@@ -51,9 +51,9 @@ try {
   assert.deepEqual(Object.keys(stored).sort(), ['autoNose', 'beauty', 'defaultNoseId', 'nosePresets', 'version']);
   assert.equal(stored.version, 3); assert.deepEqual(stored.nosePresets[0].adjustments, savedNose);
   await button('선택한 타입 적용').click(); await expect(slider('코끝 상하')).toHaveValue('21');
-  await button('A안 저장').click(); await slider('화면 밝기').fill('80'); await slider('콧볼 폭').fill('60'); await slider('비주 상하').fill('-60');
+  await button('A안 저장').click(); await slider('화면 밝기').fill('80'); await slider('콧볼 폭(외측)').fill('60'); await slider('비주 상하').fill('-60');
   await button('A안 불러오기').click(); await expectNose(savedNose); await expect(slider('화면 밝기')).toHaveValue('80');
-  await button('기본 설정').click(); await slider('프리셋 콧볼 폭').fill('70'); await page.keyboard.press('Escape');
+  await button('기본 설정').click(); await slider('프리셋 콧볼 폭(외측)').fill('70'); await page.keyboard.press('Escape');
   await expect(button('기본 설정')).toBeFocused();
   assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('noseview.preferences.v1'))), stored);
   await button('새 상담').click(); await button('새 상담 시작').click();
@@ -65,7 +65,7 @@ try {
   await expect(button('웹캠 연결 해제')).toBeVisible();
   await button('기본 설정').click(); await page.getByLabel('새 상담에 코 프리셋 자동 적용', { exact: true }).uncheck();
   await button('기본 설정 저장').click(); await page.reload(); await ready();
-  await expectNose({ width: 0, bridge: 0, projection: 0, tip: 0, tipSize: 0, alarLift: 0, nostrilExposure: 0, columella: 0 }); await button('선택한 타입 적용').click(); await expectNose(savedNose);
+  await expectNose({ width: 0, bridge: 0, projection: 0, tip: 0, tipSize: 0, alarLift: 0, nostrilExposure: 0, columella: 0, nostrilWidth: 0 }); await button('선택한 타입 적용').click(); await expectNose(savedNose);
   check('Preset changes rendered pixels, remains editable, explicit numeric defaults survive restart, cancel/temporary values do not, auto-nose is optional');
 
   // Only synthetic pixels enter captureStream. MediaPipe and GPU remain real.
@@ -92,7 +92,7 @@ try {
   });
   await button('웹캠 연결').click();
   await expect(page.getByText('얼굴을 정면으로 돌려 주세요', { exact: true }).first()).toBeVisible({ timeout: 35000 });
-  await expect(slider('콧볼 폭')).toBeDisabled(); await expect(button('비교 이미지 저장')).toBeDisabled();
+  await expect(slider('콧볼 폭(외측)')).toBeDisabled(); await expect(button('비교 이미지 저장')).toBeDisabled();
   await expect(slider('화면 밝기')).toHaveValue('26');
   // Freeze the intended single tilted face in the same UI turn. A separate
   // locator click may wait for button motion while VIDEO inference advances
@@ -192,7 +192,7 @@ try {
   assert.equal(await page.evaluate(() => localStorage.getItem('noseview.preferences.v1')), original);
   await button('취소').click(); await page.reload(); await ready(); await expect(slider('화면 밝기')).toHaveValue('26');
   await page.evaluate(() => localStorage.setItem('noseview.preferences.v1', '{bad json'));
-  await page.reload(); await ready(); await expect(slider('화면 밝기')).toHaveValue('12');
+  await page.reload(); await ready(); await expect(slider('화면 밝기')).toHaveValue('38');
   await button('기본 설정 · 확인 필요').click();
   await expect(page.getByRole('alert')).toContainText('저장된 기본 설정을 읽지 못해');
   await button('기본 설정 저장').click(); await expect(button('기본 설정')).toBeVisible();
@@ -201,7 +201,7 @@ try {
     const get = Storage.prototype.getItem;
     Storage.prototype.getItem = function(key) { if (key === 'noseview.preferences.v1') throw new DOMException('Unavailable', 'SecurityError'); return get.call(this, key); };
   });
-  await page.reload(); await ready(); await expect(slider('화면 밝기')).toHaveValue('12');
+  await page.reload(); await ready(); await expect(slider('화면 밝기')).toHaveValue('38');
   await button('기본 설정 · 확인 필요').click(); await expect(page.getByRole('alert')).toContainText('저장소에 접근하지 못했습니다');
   check('Storage access failure does not prevent startup and is shown in settings');
 } catch (error) {

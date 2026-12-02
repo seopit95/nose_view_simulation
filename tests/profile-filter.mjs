@@ -2,6 +2,11 @@ import { _electron as electron, expect } from '@playwright/test';
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { isolatedLaunch } from './electron-launch.mjs';
+import { projectedFace } from './fixtures/continuous-pose.mjs';
+import { checkAlarSill } from './alar-sill-pixels.mjs';
+import { measureUpperRim } from './upper-rim-pixels.mjs';
+import { checkTipGrid } from './tip-size-pixels.mjs';
+import { expectedShift } from './pose-reference.mjs';
 import { expandControls } from './synthetic-camera.mjs';
 
 // Rendering/state boundary test: replace inference with known rotated 3D points.
@@ -28,10 +33,13 @@ await page.addInitScript(sample => {
       const state = window.__profile, rad = state.yaw * Math.PI / 180, c = Math.cos(rad), s = Math.sin(rad);
       const face = (state.detailed ? sample : base).map(p => ({ x: .5 + (p.x - .5) * c - p.z * s, y: p.y, z: (p.x - .5) * s + p.z * c }));
       if (state.cheekX !== undefined) face[state.yaw > 0 ? 454 : 234].x = state.cheekX;
-      if (state.invalidRegion) face[79].x = NaN;
+      if (state.invalidRegion) face[4].x = NaN; // Shared tip anchor; a single lateral failure is tested separately.
       if (state.shortLip) Object.assign(face[0], { x: .505384814542362, y: .571635533285865 });
       const data = { ...message, type: 'result', faces: Array.from({ length: state.faces }, () => face),
         matrices: [[c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, -50, 1]], inferenceMs: 0 };
+      if (state.aperturePose) {
+        data.faces = state.aperturePose.faces; data.matrices = [state.aperturePose.matrix];
+      }
       queueMicrotask(() => { if (this.stopped) message.bitmap.close(); else { state.delivered++; state.lastFaces = data.faces.length; this.onmessage?.({ data }); } });
     }
     terminate() { this.stopped = true; }
@@ -39,13 +47,17 @@ await page.addInitScript(sample => {
   navigator.mediaDevices.enumerateDevices = async () => [{ kind: 'videoinput', deviceId: 'profile-fixture', groupId: '', label: '프로필 GPU 검사' }];
   navigator.mediaDevices.getUserMedia = async () => {
     const canvas = document.createElement('canvas'); canvas.width = canvas.height = 960; const ctx = canvas.getContext('2d');
+    const ramp = ctx.createImageData(960, 960), tipGrid = ctx.createImageData(960, 960);
     const flat = ctx.createImageData(960, 960), textured = ctx.createImageData(960, 960);
     for (let y = 0; y < 960; y++) for (let x = 0; x < 960; x++) {
       const i = (y * 960 + x) * 4, noise = ((x + y) % 2 ? 15 : -15);
+      const grey = Math.max(0, Math.min(255, x - 355));
+      ramp.data.set([grey, grey, grey, 255], i);
+      tipGrid.data.set([grey, y - 395, 110, 255], i);
       flat.data.set([Math.round(x / 959 * 255), Math.round(y / 959 * 255), 100, 255], i);
       textured.data.set([Math.round(x / 959 * 255) + noise, Math.round(y / 959 * 255) + noise, 100 + noise, 255], i);
     }
-    const draw = () => ctx.putImageData(window.__profile.texture ? textured : flat, 0, 0);
+    const draw = () => ctx.putImageData(window.__profile.tipGrid ? tipGrid : window.__profile.aperturePose ? ramp : window.__profile.texture ? textured : flat, 0, 0);
     draw(); window.__profile.timer = setInterval(draw, 33); return canvas.captureStream(30);
   };
 }, JSON.parse(await readFile(new URL('./fixtures/synthetic-landmarks.json', import.meta.url), 'utf8')).points);
@@ -74,13 +86,13 @@ async function difference(a, b, channel = 0) {
 }
 try {
   await page.reload(); await expect(page.getByText('로컬 엔진 준비 완료', { exact: true })).toBeVisible();
-  await button('웹캠 연결').click(); await expect(slider('콧볼 폭')).toBeEnabled(); await expandControls(page);
+  await button('웹캠 연결').click(); await expect(slider('콧볼 폭(외측)')).toBeEnabled(); await expandControls(page);
   await page.getByLabel('거울 보기', { exact: true }).uncheck(); await button('보정 없음').click();
   await slider('옆모습 콧대').fill('100'); await tab('실시간 필터').click();
   const output = {};
   for (const yaw of [-90, -60, 60, 90]) {
     await change(yaw); await expect(page.locator('.tracking-status')).toHaveText('실시간 필터 적용 중');
-    await pixels('modified'); await tab('상담 시뮬레이션').click(); await expect(slider('콧볼 폭')).toBeDisabled();
+    await pixels('modified'); await tab('상담 시뮬레이션').click(); await expect(slider('옆모습 콧대')).toBeEnabled();
     await expect(button('비교 이미지 저장')).toBeDisabled(); await button('원본').click(); await pixels('original');
     const result = await difference('original', 'modified'); output[yaw] = result;
     assert.ok(result.changed > 1000, JSON.stringify(result)); assert.equal(result.outside, 0);
@@ -102,7 +114,7 @@ try {
       jitter[yaw] = delta; await tab('실시간 필터').click();
     }
   }
-  check('Current-frame GPU warp remains applied across repeated ±90° estimation crossings while consultation/export stay blocked', jitter);
+  check('Current-frame GPU warp remains applied across repeated ±90° estimation crossings while frontal export stays blocked', jitter);
 
   const cheekStability = {};
   await page.evaluate(() => { window.__profile.detailed = true; });
@@ -196,6 +208,103 @@ try {
   await change(0); await button('초기화').click(); await button('보정 없음').click();
   await page.getByLabel('거울 보기', { exact: true }).uncheck();
   await page.evaluate(() => { window.__profile.detailed = true; }); await change(0);
+  // Known asymmetric pose + a one-level-per-column ramp makes horizontal
+  // texture sampling observable independently of the CPU reference.
+  const banks = {};
+  const renderer = await page.getByTestId('simulation-canvas').evaluate(canvas => {
+    const gl = canvas.getContext('webgl2'), info = gl.getExtension('WEBGL_debug_renderer_info');
+    return info && gl.getParameter(info.UNMASKED_RENDERER_WEBGL);
+  });
+  assert.ok(renderer && !/swiftshader|llvmpipe|software/i.test(renderer), 'Hardware WebGL2 required: ' + renderer);
+  for (const yaw of [0, 45, -45]) {
+    const pose = projectedFace(yaw);
+    const face = pose.faces[0];
+    const centers = [[59,238],[289,458]].map(([a,b]) => ({
+      x: (face[a].x + face[b].x) / 2, y: (face[a].y + face[b].y) / 2,
+      quarterSpan: Math.abs(face[a].x - face[b].x) / 4
+    }));
+    const probes = pose.samples.nostrilWidth = centers.flatMap(c => [-1,1].map(sign => ({ x: c.x + sign * c.quarterSpan, y: c.y })));
+    await page.evaluate(pose => { window.__profile.aperturePose = pose; }, pose);
+    await change(yaw); await button('가상 보기').click();
+    await slider('콧볼 폭(내측)').fill('0'); await pixels('neutral');
+    await expect(button('비교 이미지 저장')).toBeEnabled({ enabled: !yaw });
+    for (const amount of [-100, 100]) {
+      await slider('콧볼 폭(내측)').fill(String(amount));
+      for (const filter of [false, true]) {
+        if (filter) await tab('실시간 필터').click();
+        await pixels('aperture');
+        const result = await page.evaluate(({probes, centers, visible}) => {
+          const source = window.__pixels.neutral, out = window.__pixels.aperture, w = out.width;
+          const delta = (x,y) => out.data[(y*w+x)*4] - source.data[(y*w+x)*4];
+          const shifts = probes.map(p => {
+            let sum = 0;
+            for (let y=-3; y<=3; y++) for (let x=-3; x<=3; x++) sum += delta(Math.floor(p.x*w)+x, Math.floor(p.y*w)+y);
+            return sum/49;
+          });
+          let outside = 0;
+          for (let y=0; y<w; y++) for (let x=0; x<w; x++) {
+            if (delta(x,y) && !visible.some(side => Math.abs(x-centers[side].x*w)<34 && Math.abs(y-centers[side].y*w)<19)) outside++;
+          }
+          return { shifts, outside };
+        }, { probes, centers, visible: yaw ? [pose.near] : [0,1] });
+        const predicted = expectedShift(pose, 'nostrilWidth', amount, filter, 960, 'x');
+        const key = [yaw, amount, filter ? 'filter' : 'preview'].join('/');
+        for (const [i, shift] of result.shifts.entries()) {
+          const context = key + ' ' + JSON.stringify({ i, ...result, predicted });
+          assert.ok(Math.abs(shift - predicted[i]) <= 1.25, context);
+          if (yaw && Math.floor(i/2) !== pose.near) assert.equal(shift, 0, context);
+          else assert.ok(shift * (i%2 ? -1 : 1) * Math.sign(amount) > .5, context);
+        }
+        assert.equal(result.outside, 0, key);
+        banks[key] = result.shifts;
+        if (filter) await tab('상담 시뮬레이션').click();
+      }
+    }
+  }
+  await slider('콧볼 폭(내측)').fill('0');
+  await page.evaluate(() => { delete window.__profile.aperturePose; }); await change(0);
+  check('Each visible aperture expands and contracts horizontally at 0/±45 on the GPU, matching CPU sampling; hidden side and surrounding pixels stay fixed', { renderer, banks });
+  check('Dome and infratip texture sampling at 0/±45 matches CPU direction, protects adjacent regions and keeps mixed-extreme grid cells oriented',
+    { renderer, rows: await checkTipGrid({ page, change, pixels, slider }) });
+  check('Alar and same-side floor move together through both 45° poses with protected lip, ordered cells and mixed controls',
+    { renderer, rows: await checkAlarSill({ page, change, pixels, slider }) });
+  const rimRows = [];
+  const mix = [['콧볼 폭(내측)','nostrilWidth',75], ['코끝 크기','tipSize',-65], ['콧날개 상하','alarLift',50], ['비주 상하','columella',-50]];
+  for (const yaw of [-45,-24,0,24,45]) {
+    const pose=projectedFace(yaw), face=pose.faces[0];
+    await page.evaluate(pose => { Object.assign(window.__profile,{ aperturePose:pose, tipGrid:true }); },pose);
+    await change(yaw);
+    for (const combined of [false,true]) {
+      const values={};
+      for (const [label,key,v] of mix) {
+        values[key]=combined ? v : 0;
+        await slider(label).fill(String(values[key]));
+      }
+      await slider('콧구멍 윗선').fill('0'); await pixels('rimOff');
+      for (const amount of [-100,100]) {
+        await slider('콧구멍 윗선').fill(String(amount)); await pixels('rimOn');
+        const result=await page.evaluate(measureUpperRim,{ rims:pose.rims, wings:pose.probes, lip:face[0],
+          floor:[75,60,305,290,98,97,327,326].map(i=>face[i]), isolated:!combined });
+        let maxError=0;
+        for (const [c,axis] of ['x','y'].entries()) {
+          const before=expectedShift(pose,'nostrilExposure',values,false,960,axis);
+          const after=expectedShift(pose,'nostrilExposure',{...values,nostrilExposure:amount},false,960,axis);
+          after.forEach((v,i)=>{ maxError=Math.max(maxError,Math.abs(v-before[i]-result.shifts[i][c])); });
+        }
+        const row={yaw,combined,amount,maxError,...result}, msg=JSON.stringify(row);
+        assert.ok(maxError<=1.25 && result.minArea>0,msg);
+        assert.equal(result.protectedPixels,0,msg);
+        assert.ok(result.shifts[pose.near][1]*Math.sign(amount)>.5,msg);
+        if (Math.abs(yaw)===45) assert.deepEqual(result.shifts[1-pose.near],[0,0],msg);
+        rimRows.push(row);
+      }
+    }
+  }
+  for (const [label] of mix) await slider(label).fill('0');
+  await slider('콧구멍 윗선').fill('0');
+  await page.evaluate(() => { delete window.__profile.tipGrid; delete window.__profile.aperturePose; });
+  await change(0);
+  check('Projected upper rims match both CPU displacement channels with pinned floor, wing and lip and positive rendered cell areas', {renderer, rows:rimRows});
   const detailResults = {};
   for (const label of ['콧날개 상하', '콧구멍 윗선', '비주 상하']) {
     for (const amount of [-100, 100]) {

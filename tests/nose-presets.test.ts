@@ -6,7 +6,7 @@ import { DEFAULT_PREFERENCES, parsePreferences, serializePreferences } from '../
 
 const legacy = { version: 1, beauty: { ...DEFAULT_PREFERENCES.beauty, brightness: 27 },
   nosePreset: { width: -32, bridge: -24, tip: 21 }, autoNose: true };
-const preset = (id = 'custom', name = '자연스러운 라인') => ({ id, name, adjustments: { width: -40, bridge: -20, projection: 47, tip: 15, tipSize: -26, alarLift: 33, nostrilExposure: -19, columella: 12 } });
+const preset = (id = 'custom', name = '자연스러운 라인') => ({ id, name, adjustments: { width: -40, bridge: -20, projection: 47, tip: 15, tipSize: -26, alarLift: 33, nostrilExposure: -19, columella: 12, nostrilWidth: -21 } });
 const current = () => ({ beauty: DEFAULT_PREFERENCES.beauty, autoNose: true,
   nosePresets: [preset(), preset('second', '선명한 라인')], defaultNoseId: 'second' });
 
@@ -14,7 +14,7 @@ it('버전1의 저장값과 자동 적용 여부를 이름 있는 단일 타입�
   const raw = JSON.stringify(legacy), result = parsePreferences(raw);
   expect(result.warning).toBe('');
   expect(result.value).toEqual({ beauty: legacy.beauty, autoNose: true, defaultNoseId: 'nose-default',
-    nosePresets: [{ id: 'nose-default', name: '이효리 코 타입', adjustments: { width: -32, bridge: -24, projection: 24, tip: 21, tipSize: 0, alarLift: 0, nostrilExposure: 0, columella: 0 } }] });
+    nosePresets: [{ id: 'nose-default', name: '이효리 코 타입', adjustments: { width: -32, bridge: -24, projection: 24, tip: 21, tipSize: 0, alarLift: 0, nostrilExposure: 0, columella: 0, nostrilWidth: 0 } }] });
   expect(JSON.parse(serializePreferences(result.value)).version).toBe(3);
 });
 
@@ -25,12 +25,12 @@ it('이름 있는 여러 타입과 별도 기본 선택이 저장 후 복원된�
 
 it('저장 경계는 알려진 필드만 저장하며 숫자를 범위 안으로 보정한다', () => {
   const input = { ...current(), beauty: { ...DEFAULT_PREFERENCES.beauty, brightness: 250, tint: NaN, frames: ['private'] },
-    nosePresets: [{ ...preset('custom', '  부드러운 라인  '), image: 'private', adjustments: { width: -400, bridge: 20, projection: 150, tip: Infinity, tipSize: -26, alarLift: 33, nostrilExposure: -19, columella: NaN, landmarks: [1] } }],
+    nosePresets: [{ ...preset('custom', '  부드러운 라인  '), image: 'private', adjustments: { width: -400, bridge: 20, projection: 150, tip: Infinity, tipSize: -26, alarLift: 33, nostrilExposure: -19, columella: NaN, nostrilWidth: 0, landmarks: [1] } }],
     defaultNoseId: 'custom', frames: ['private'] };
   const stored = JSON.parse(serializePreferences(input));
   expect(Object.keys(stored).sort()).toEqual(['autoNose', 'beauty', 'defaultNoseId', 'nosePresets', 'version']);
   expect(stored.beauty.brightness).toBe(100); expect(stored.beauty.tint).toBe(0);
-  expect(stored.nosePresets).toEqual([{ id: 'custom', name: '부드러운 라인', adjustments: { width: -100, bridge: 20, projection: 100, tip: 0, tipSize: -26, alarLift: 33, nostrilExposure: -19, columella: 0 } }]);
+  expect(stored.nosePresets).toEqual([{ id: 'custom', name: '부드러운 라인', adjustments: { width: -100, bridge: 20, projection: 100, tip: 0, tipSize: -26, alarLift: 33, nostrilExposure: -19, columella: 0, nostrilWidth: 0 } }]);
   expect(JSON.stringify(stored)).not.toMatch(/private|landmarks|frames/);
   expect(parsePreferences(JSON.stringify(stored)).warning).toBe('');
 });
@@ -83,8 +83,8 @@ it('버전2의 여러 타입은 ID·이름·기본 선택과 기존 측면 효�
   const raw = JSON.stringify(value), result = parsePreferences(raw);
   expect(result.warning).toBe('');
   expect(result.value).toEqual({ beauty: legacy.beauty, autoNose: false, defaultNoseId: 'sharp', nosePresets: [
-    { id: 'soft', name: '부드러운 코', adjustments: { width: -51, bridge: -28, projection: 28, tip: 14, tipSize: 0, alarLift: 0, nostrilExposure: 0, columella: 0 } },
-    { id: 'sharp', name: '선명한 코', adjustments: { width: 23, bridge: 17, projection: -17, tip: -9, tipSize: 0, alarLift: 0, nostrilExposure: 0, columella: 0 } },
+    { id: 'soft', name: '부드러운 코', adjustments: { width: -51, bridge: -28, projection: 28, tip: 14, tipSize: 0, alarLift: 0, nostrilExposure: 0, columella: 0, nostrilWidth: 0 } },
+    { id: 'sharp', name: '선명한 코', adjustments: { width: 23, bridge: 17, projection: -17, tip: -9, tipSize: 0, alarLift: 0, nostrilExposure: 0, columella: 0, nostrilWidth: 0 } },
   ] });
   expect(JSON.stringify(value)).toBe(raw);
   expect(parsePreferences(serializePreferences(result.value))).toEqual(result);
@@ -95,16 +95,16 @@ it('기존 저장값의 새 필드는 무시하고 측면 값만 기존 콧대�
     const old = { width: -150, bridge: 130, tip: 17, projection: -12, tipSize: 35 };
     const raw = JSON.stringify({ version, beauty: legacy.beauty, autoNose: true,
       ...(version === 1 ? { nosePreset: old } : { defaultNoseId: 'custom', nosePresets: [{ id: 'custom', name: '이전 설정', adjustments: old }] }) });
-    expect(parsePreferences(raw).value.nosePresets[0].adjustments).toEqual({ width: -100, bridge: 100, projection: -100, tip: 17, tipSize: 0, alarLift: 0, nostrilExposure: 0, columella: 0 });
+    expect(parsePreferences(raw).value.nosePresets[0].adjustments).toEqual({ width: -100, bridge: 100, projection: -100, tip: 17, tipSize: 0, alarLift: 0, nostrilExposure: 0, columella: 0, nostrilWidth: 0 });
   }
 });
 
-it('설정 편집기는 8개 부위 조절값과 개별 초기화를 제공한다', () => {
+it('설정 편집기는 9개 부위 조절값과 개별 초기화를 제공한다', () => {
   const markup = renderToStaticMarkup(createElement(SettingsDialog, { preferences: current(), selectedNoseId: 'custom', beauty: current().beauty,
     adjustments: preset().adjustments, warning: '', onSave: () => null, onClose: () => {} }));
-  for (const label of ['콧볼 폭', '콧대 폭', '옆모습 콧대', '코끝 상하', '코끝 크기', '콧날개 상하', '콧구멍 윗선', '비주 상하']) {
+  for (const label of ['콧볼 폭(외측)', '콧볼 폭(내측)', '콧대 폭', '옆모습 콧대', '코끝 상하', '코끝 크기', '콧날개 상하', '콧구멍 윗선', '비주 상하']) {
     expect(markup).toContain(`>프리셋 ${label}</label>`);
     expect(markup).toContain(`aria-label="프리셋 ${label} 초기화"`);
   }
-  expect(markup.match(/type="range"/g)).toHaveLength(8);
+  expect(markup.match(/type="range"/g)).toHaveLength(9);
 });

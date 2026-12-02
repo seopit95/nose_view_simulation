@@ -1,4 +1,5 @@
 import { packager } from '@electron/packager';
+import checksums from 'electron/checksums.json' with { type: 'json' };
 import { spawn } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { sourceFingerprint, fileSha256 } from './build-info.mjs';
@@ -12,6 +13,7 @@ if (!['darwin', 'win32'].includes(process.platform)) throw new Error('Build the 
 const output = path.join(root, 'out', `build-${Date.now()}`);
 await mkdir(output, { recursive: true });
 const packages = await packager({
+  download: { checksums },
   dir: root, out: output, platform: process.platform, arch: process.arch,
   asar: true, prune: false, name: 'NoseView', executableName: 'NoseView', appBundleId: 'local.noseview.prototype',
   icon: path.join(root, 'public/assets/app-icon'), appCategoryType: 'public.app-category.healthcare-fitness',

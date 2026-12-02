@@ -33,7 +33,7 @@ it('콧구멍 윗선은 움직이고 그 아래 경계는 함께 끌려가지 �
 it('추가한 부위 수치를 잃지 않고 범위를 제한하며 미지 필드를 저장하지 않는다', () => {
   const value = sanitizeAdjustments({ ...ZERO, projection: 12, tipSize: 200, alarLift: -300, nostrilExposure: 42, columella: NaN });
   expect(value).toMatchObject({ projection: 12, tipSize: 100, alarLift: -100, nostrilExposure: 42, columella: 0 });
-  expect(Object.keys(value)).toHaveLength(8);
+  expect(Object.keys(value)).toHaveLength(9);
 });
 
 it('실제 모델의 합성 얼굴에서 콧날개·비공·비주와 코끝 영역을 각각 찾는다', () => {
@@ -58,7 +58,7 @@ it('각 부위의 상하 조절은 해당 기준점에서 올리기 방향의 �
   }
 });
 
-it('코끝 크기와 콧볼 폭은 다른 영역을 대상으로 하고 콧대 폭과 측면 라인은 분리된다', () => {
+it('코끝 크기와 콧볼 폭(외측)은 다른 영역을 대상으로 하고 콧대 폭과 측면 라인은 분리된다', () => {
   const f = quality().frame!, r = f.regions!;
   const p = { x: r.tip.center.x + .12, y: r.tip.center.y };
   expect(inverseWarp(p, { ...ZERO, tipSize: 100 }, f.profile, r).x).toBeLessThan(p.x);
@@ -70,8 +70,8 @@ it('코끝 크기와 콧볼 폭은 다른 영역을 대상으로 하고 콧대 �
   expect(inverseWarp({ x: 0, y: -.26 }, { ...ZERO, projection: 100 }, profile).x).toBeLessThan(-.03);
 });
 
-it('부위 좌표가 누락되거나 비정상이면 세부 효과를 추정하지 않고 차단한다', () => {
-  const points = sample.points.map(p => ({ ...p })); points[79].x = NaN;
+it('공통 코끝 좌표가 비정상이면 세부 효과를 차단한다', () => {
+  const points = sample.points.map(p => ({ ...p })); points[4].x = NaN;
   const f = evaluateFace([points], [identity], 1254, 1254).frame!;
   expect(f.regions).toBeUndefined();
   expect(inverseWarp({ x: .2, y: .4 }, { ...ZERO, columella: 100 }, f.profile, f.regions)).toEqual({ x: .2, y: .4 });
@@ -121,7 +121,7 @@ it('코·입술 간격이 짧아도 코끝과 비주를 함께 올릴 때 경계
     const frame = evaluateFace([points], [identity], 1254, 1254).frame!;
     expect(frame.regions).toBeDefined();
     const combinations = [-100, 100].flatMap(tip => [-100, 100].map(columella => ({ ...ZERO, tip, columella })));
-    combinations.push({ ...ZERO, width: -100, bridge: 100, projection: -100, tip: 100, tipSize: -100, alarLift: -100, nostrilExposure: -100, columella: -100 });
+    for (const nostrilWidth of [-100, 100]) combinations.push({ ...ZERO, width: -100, bridge: 100, projection: -100, tip: 100, tipSize: -100, alarLift: -100, nostrilExposure: -100, columella: -100, nostrilWidth });
     for (const a of combinations) {
       for (let x = -.3; x < .3; x += .02) for (let y = .2; y < lipY; y += .01) {
         const p = inverseWarp({ x, y }, a, frame.profile, frame.regions);
@@ -136,7 +136,7 @@ it('코·입술 간격이 짧아도 코끝과 비주를 함께 올릴 때 경계
   }
 });
 
-it.each(Array.from({ length: 256 }, (_, combination) => combination))('혼합 끝값 조합 %i는 유한 좌표·영역 밖·입술 보호와 뒤집히지 않는 표본 격자를 유지한다', combination => {
+it.each(Array.from({ length: 512 }, (_, combination) => combination))('혼합 끝값 조합 %i는 유한 좌표·영역 밖·입술 보호와 뒤집히지 않는 표본 격자를 유지한다', combination => {
   const f = quality().frame!;
   const a = Object.fromEntries(Object.keys(ZERO).map((key, index) => [key, combination & (1 << index) ? 100 : -100]));
   expect(inverseWarp({ x: 1.2, y: .2 }, a, f.profile, f.regions)).toEqual({ x: 1.2, y: .2 });

@@ -70,6 +70,11 @@ async function difference(before, after, protectNose = false) {
 try {
   await page.reload();
   await connectSyntheticCamera(page); await expandControls(page);
+  await expect(button('기본 톤')).toHaveAttribute('aria-pressed', 'true');
+  for (const [label, value] of [['피부 보정 강도', 100], ['화면 밝기', 38], ['색온도', -43], ['대비', -29], ['채도', -5], ['색조', 20], ['그림자', 100], ['하이라이트', 29]]) {
+    await expect(slider(label)).toHaveValue(String(value));
+  }
+  await button('자연스럽게').click();
   await expect(button('자연스럽게')).toHaveAttribute('aria-pressed', 'true');
   await button('원본').click(); await snapshot('natural');
   await expect(page.getByText('원본 · 피부 보정', { exact: true })).toBeVisible();
@@ -80,7 +85,7 @@ try {
   await button('자연스럽게').click(); await snapshot('naturalSimulation');
   assert.equal((await difference('natural', 'naturalSimulation')).mean, 0);
   await page.screenshot({ path: 'qa/beauty-natural.png', fullPage: true, animations: 'disabled' });
-  check('Natural correction is default, lifts tones, and is identical in original/simulation at zero warp', tone);
+  check('Requested default starts exactly; the Natural preset lifts tones, and is identical in original/simulation at zero warp', tone);
 
   // Synthetic pixels only. No host camera is opened, no landmark/model output is replaced.
   await button('웹캠 연결 해제').click();
@@ -245,7 +250,7 @@ try {
 
   await button('다시 재생').click();
   await page.evaluate(() => { window.__beautyCamera.missing = true; });
-  await expect(slider('콧볼 폭')).toBeDisabled();
+  await expect(slider('콧볼 폭(외측)')).toBeDisabled();
   await expect(page.getByText('얼굴을 화면 가운데에 맞춰 주세요', { exact: true }).first()).toBeVisible();
   await expect(page.getByText('원본 · 피부 보정', { exact: true })).toBeVisible();
   await expect(slider('화면 밝기')).toBeEnabled();
@@ -256,8 +261,8 @@ try {
   const missingTone = await difference('missingRaw', 'missingBright');
   assert.ok(missingTone.light > 10, JSON.stringify(missingTone));
   await button('새 상담').click(); await button('새 상담 시작').click();
-  await expect(button('자연스럽게')).toHaveAttribute('aria-pressed', 'true');
-  await expect(slider('피부 보정 강도')).toHaveValue('30');
+  await expect(button('기본 톤')).toHaveAttribute('aria-pressed', 'true');
+  await expect(slider('피부 보정 강도')).toHaveValue('100');
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1080, 790));
   await expect(button('비교 이미지 저장')).toBeInViewport();
   await page.locator('.left-panel').evaluate(el => { el.scrollTop = 0; });

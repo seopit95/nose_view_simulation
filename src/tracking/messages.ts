@@ -1,4 +1,4 @@
-import type { Point } from '../core/geometry';
+import type { Point, NoseRegion } from '../core/geometry';
 import type { Ticket } from '../core/frame-gate';
 
 export type WorkerRequest = { type: 'init'; base: string } |
@@ -6,4 +6,4 @@ export type WorkerRequest = { type: 'init'; base: string } |
 export type WorkerResponse = { type: 'ready'; delegate: 'GPU' | 'CPU' } |
   { type: 'fatal'; message: string } |
   { type: 'result'; bitmap: ImageBitmap; ticket: Ticket; timestamp: number; inferenceMs: number;
-    faces: Point[][]; matrices: number[][]; error?: string };
+    faces: Point[][]; matrices: number[][]; flatNose?: boolean; liftedOpenings?: [NoseRegion, NoseRegion]; error?: string };

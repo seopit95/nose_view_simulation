@@ -82,7 +82,7 @@ describe('제한된 코 변형', () => {
   });
   it('외부/복원 입력도 범위를 제한하고 비정상 값은 기본값으로 처리한다', () => {
     expect(sanitizeAdjustments({ width: 10000, bridge: -999, tip: NaN })).toEqual({ width: 100, bridge: -100, tip: 0,
-      projection: 0, tipSize: 0, alarLift: 0, nostrilExposure: 0, columella: 0 });
+      projection: 0, tipSize: 0, alarLift: 0, nostrilExposure: 0, columella: 0, nostrilWidth: 0 });
   });
   it('최대 조절 범위에서도 유한한 좌표를 유지하고 경계에서 연속적이다', () => {
     for (const width of [-100, 100]) for (const bridge of [-100, 100]) for (const tip of [-100, 100]) {

@@ -59,13 +59,13 @@ Object.assign(face, { 1: { x: .5, y: .53, z: -.12 }, 2: { x: .5, y: .58, z: -.06
   33: { x: .35, y: .39, z: 0 }, 263: { x: .65, y: .39, z: 0 }, 10: { x: .5, y: .16, z: 0 },
   152: { x: .5, y: .83, z: 0 }, 234: { x: .26, y: .5, z: 0 }, 454: { x: .74, y: .5, z: 0 } });
 const matrix = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -50, 1];
-async function deliver(state: ReturnType<typeof captureInProgress>, faces = [face], matrices = faces.map(() => matrix)) {
+async function deliver(state: ReturnType<typeof captureInProgress>, faces = [face], matrices = faces.map(() => matrix), flatNose = false) {
   state.resolve(bitmap()); await flush();
   const request = state.worker.messages.filter(m => m.type === 'frame').at(-1)!;
   if (request.type !== 'frame') throw new Error('Frame not submitted');
   const image = bitmap();
   state.worker.onmessage!({ data: { type: 'result', bitmap: image, ticket: request.ticket,
-    timestamp: request.timestamp, inferenceMs: 1, faces, matrices } });
+    timestamp: request.timestamp, inferenceMs: 1, faces, matrices, flatNose } });
   state.video.currentTime++; state.tick(); return image;
 }
 
@@ -76,21 +76,27 @@ it('필터의 짧은 검출 손실에는 마지막 표시를 유지하고 복구
     const missing = await deliver(state, []);
     expect(state.frame).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(150);
+    const firstGood = await deliver(state);
+    expect(state.frame).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(120);
     const recovered = await deliver(state);
+    expect(firstGood.close).toHaveBeenCalledOnce();
+    expect(state.frame.mock.calls.at(-1)![0].effectGain ?? 1).toBe(1);
     expect(missing.close).toHaveBeenCalledOnce(); expect(state.frame).toHaveBeenCalledTimes(2);
     expect(state.frame.mock.calls.at(-1)![0].bitmap).toBe(recovered);
     await vi.advanceTimersByTimeAsync(300); expect(state.frame).toHaveBeenCalledTimes(2);
   } finally { state.pipeline.dispose(); }
 });
 
-it.each(['cropped', 'invalid', 'pose'] as const)('현재 결과가 %s로 흔들릴 때도 짧은 손실 유지를 적용한다', async reason => {
+it.each(['cropped', 'invalid', 'pose'] as const)('잘림·무효 기하·과도한 회전(%s)은 이전 영상을 즉시 해제한다', async reason => {
   vi.useFakeTimers(); const state = captureInProgress(); state.pipeline.setFilterMode(true);
   try {
     await deliver(state); const points = face.map(p => ({ ...p })), rotation = [...matrix];
     if (reason === 'cropped') points[1].x = 1.1;
     if (reason === 'invalid') points[98].x = NaN;
     if (reason === 'pose') { rotation[8] = Math.sin(110 * Math.PI / 180); rotation[10] = Math.cos(110 * Math.PI / 180); }
-    await deliver(state, [points], [rotation]); expect(state.frame).toHaveBeenCalledTimes(1);
+    const unsafe = await deliver(state, [points], [rotation]); expect(state.frame).toHaveBeenCalledTimes(2);
+    expect(state.frame.mock.calls.at(-1)![0].bitmap).toBe(unsafe);
     await vi.advanceTimersByTimeAsync(300);
     expect(state.frame.mock.calls.at(-1)![0].filterQuality.reason).toBe(reason);
     expect(state.frame.mock.calls.at(-1)![0].filterQuality.frame).toBeNull();
@@ -240,4 +246,82 @@ it('Worker 전송 실패 때 소유한 bitmap을 닫고 오류를 알린다', as
   state.resolve(image); await flush();
   try { expect(state.error).toHaveBeenCalledOnce(); expect(image.close).toHaveBeenCalledOnce(); }
   finally { state.pipeline.dispose(); }
+});
+
+
+it('현재 코 영상이 단색이면 즉시 막고 탭 전환 뒤에도 안정된 재검출을 기다린다', async () => {
+  vi.useFakeTimers(); const state = captureInProgress();
+  try {
+    state.pipeline.setFilterMode(true);
+    await deliver(state);
+    const current = await deliver(state, [face], [matrix], true);
+    const observed = state.frame.mock.lastCall![0];
+    expect(observed.bitmap).toBe(current);
+    for (const q of [observed.quality, observed.previewQuality, observed.filterQuality])
+      expect(q).toMatchObject({ ok: false, reason: 'obscured', frame: null });
+    state.pipeline.setFilterMode(false);
+    await deliver(state);
+    expect(state.frame.mock.lastCall![0].previewQuality.reason).toBe('recovering');
+    await vi.advanceTimersByTimeAsync(120); await deliver(state);
+    expect(state.frame.mock.lastCall![0].previewQuality.ok).toBe(true);
+  } finally { state.pipeline.dispose(); }
+});
+
+it.each([false, true])('100ms intermittent turn detection expires once and requires consecutive results (filter=%s)', async filter => {
+  vi.useFakeTimers(); const state=captureInProgress(), turns=[...matrix];
+  turns[8]=.6; turns[10]=.8; // atan2(.6,.8) = 36.87°
+  state.pipeline.setFilterMode(filter);
+  type Event = [number, string, number];
+  const actual: Event[] = [];
+  const images: ImageBitmap[] = [];
+  try {
+    const start=performance.now();
+    for (const valid of [true,false,true,false,true,false,true,false,true,true,true]) {
+      if (images.length) await vi.advanceTimersByTimeAsync(100);
+      images.push(await deliver(state,valid?[face]:[],valid?[turns]:[]));
+      const shown=state.frame.mock.calls.at(-1)![0];
+      const quality=filter?shown.filterQuality:shown.previewQuality;
+      actual.push([performance.now()-start, quality.reason, images.indexOf(shown.bitmap)]);
+      expect(shown.quality.ok).toBe(false);
+    }
+    console.log(JSON.stringify({filter,actual}));
+    expect(actual).toEqual([[0,'ready',0],[100,'ready',0],[200,'ready',0],[300,'missing',3],
+      [400,'recovering',4],[500,'missing',5],[600,'recovering',6],[700,'missing',7],
+      [800,'recovering',8],[900,'recovering',9],[1000,'ready',10]]);
+  } finally {state.pipeline.dispose();}
+});
+
+it('20° roll jitter holds one complete preview and recovery cannot span a gap in observations', async () => {
+  vi.useFakeTimers(); const state=captureInProgress(), start=performance.now();
+  const tilted=(degrees:number)=>{
+    const points=face.map(p=>({...p}));
+    points[263].y=points[33].y+(points[263].x-points[33].x)*960/720*Math.tan(degrees*Math.PI/180);
+    return points;
+  };
+  try {
+    const levels=[];
+    for(const [time,angle] of [[0,19.8],[100,20.2],[200,19.8],[300,20.2],[400,19.8],[610,19.8],[710,19.8],[750,19.8],[810,19.8],[870,19.8]]) {
+      await vi.advanceTimersByTimeAsync(start+time-performance.now());
+      await deliver(state,[tilted(angle)]);
+      const shown=state.frame.mock.calls.at(-1)![0];
+      levels.push(shown.previewQuality.ok?(shown.effectGain??1):0);
+    }
+    expect(levels).toEqual([1,1,1,0,0,0,0,0,.5,1]);
+  } finally {state.pipeline.dispose();}
+});
+
+it('a source resolution change breaks a pending hold even when the new frame is missing',async()=>{
+  vi.useFakeTimers();const state=captureInProgress();
+  try {
+    await deliver(state);const pending=await deliver(state,[]);
+    expect(state.frame).toHaveBeenCalledTimes(1);
+    state.resolve(bitmap());await flush();
+    const req=state.worker.messages.filter(m=>m.type==='frame').at(-1)!;
+    const image={width:640,height:480,close:vi.fn()} as unknown as ImageBitmap;
+    state.worker.onmessage!({data:{type:'result',ticket:req.ticket,timestamp:req.timestamp,bitmap:image,inferenceMs:1,faces:[],matrices:[]}});
+    expect(pending.close).toHaveBeenCalledOnce();
+    expect(state.frame.mock.lastCall![0]).toMatchObject({bitmap:image,quality:{ok:false},previewQuality:{reason:'missing'}});
+    await vi.advanceTimersByTimeAsync(400);
+    expect(state.frame).toHaveBeenCalledTimes(2);
+  } finally {state.pipeline.dispose();}
 });

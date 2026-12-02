@@ -13,6 +13,8 @@ export const BEAUTY_CONTROLS: { key: keyof BeautySettings; label: string; min: n
   { key: 'highlights', label: '하이라이트', min: -100, max: 100 },
 ];
 const neutral = { contrast: 0, saturation: 0, tint: 0, shadows: 0, highlights: 0 };
+export const DEFAULT_BEAUTY = { smoothing: 100, brightness: 38, warmth: -43,
+  contrast: -29, saturation: -5, tint: 20, shadows: 100, highlights: 29 } satisfies BeautySettings;
 export const BEAUTY_PRESETS = {
   off: { ...neutral, smoothing: 0, brightness: 0, warmth: 0 },
   natural: { ...neutral, smoothing: 30, brightness: 12, warmth: 0, contrast: -4, saturation: -3, shadows: 8, highlights: -15 },

@@ -143,13 +143,13 @@ try {
   });
   await check('Fatal graphics failure clears export image and consultation settings', async () => {
     await camera(); await pauseOnTrackedFace(page);
-    await page.getByRole('slider', { name: '콧볼 폭', exact: true }).fill('30');
+    await page.getByRole('slider', { name: '콧볼 폭(외측)', exact: true }).fill('30');
     await button('A안 저장').click(); await button('비교 이미지 저장').click();
     await loseGraphics();
     await expect(page.getByRole('dialog', { name: '비교 이미지 저장' })).toHaveCount(0);
     await expect(page.getByText(fatalText, { exact: true })).toBeVisible();
     await expect(button('A안 저장')).toBeDisabled();
-    await expect(page.getByRole('slider', { name: '콧볼 폭', exact: true })).toHaveValue('0');
+    await expect(page.getByRole('slider', { name: '콧볼 폭(외측)', exact: true })).toHaveValue('0');
   });
   await check('New consultation preserves fatal error and reload recovery', async () => {
     await loseGraphics(); await button('새 상담').click(); await button('새 상담 시작').click();

@@ -126,7 +126,7 @@ it('화면 안쪽의 잘못된 코끝도 독립적인 얼굴 크기 범위로 �
   }
 });
 
-it('비유한 측면 입력은 정면 참조식으로 복구하고 콧볼 폭은 완전 측면에서 축소된다', () => {
+it('비유한 측면 입력은 정면 참조식으로 복구하고 콧볼 폭(외측)은 완전 측면에서 축소된다', () => {
   const p = { x: .2, y: .1 }, a = { width: -40, bridge: -70, tip: 30 };
   expect(inverseWarp(p, a, { turn: 1, tip: { x: NaN, y: .3 } })).toEqual(inverseWarp(p, a));
   expect(inverseWarp(p, { width: -100, bridge: 0, tip: 0 }, { turn: 1, tip: { x: .4, y: .3 } })).toEqual(p);

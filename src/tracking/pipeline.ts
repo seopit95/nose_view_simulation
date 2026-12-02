@@ -1,9 +1,9 @@
 import { FrameGate } from '../core/frame-gate';
-import { evaluateFace, liveFilterStrength, type Point, type Quality } from '../core/geometry';
+import { consultationPreview, evaluateFace, liveFilterStrength, type Point, type Quality } from '../core/geometry';
 import type { WorkerRequest, WorkerResponse } from './messages';
 
-export type TrackedFrame = { bitmap: ImageBitmap; quality: Quality; filterQuality: Quality; landmarks: Point[] | null; inferenceMs: number; processingMs: number };
-type Callbacks = { ready: (delegate: string) => void; frame: (frame: TrackedFrame) => void; error: (message: string) => void };
+export type TrackedFrame = { bitmap: ImageBitmap; quality: Quality; previewQuality: Quality; filterQuality: Quality; landmarks: Point[] | null; effectGain?: number; inferenceMs: number; processingMs: number };
+type Callbacks = { hold?: () => void; ready: (delegate: string) => void; frame: (frame: TrackedFrame) => void; error: (message: string) => void };
 
 export class Pipeline {
   private worker: Worker;
@@ -17,7 +17,12 @@ export class Pipeline {
   private imageSubmitted = false;
   private timeout: ReturnType<typeof setTimeout> | undefined;
   private filterMode = false;
-  private filterActive = false;
+  private active = false;
+  private lastReadyAt = 0;
+  private displayedPreviewReady = false;
+  private bitmapSize = [0, 0];
+  private previousGoodAt = 0;
+  private restoredAt: number | null = null;
   private displayedFilterReady = false;
   private recovering = false;
   private stableSince: number | null = null;
@@ -38,9 +43,15 @@ export class Pipeline {
       clearTimeout(this.timeout);
       const accepted = this.gate.complete(msg.ticket);
       if (this.disposed || !accepted || this.paused) { msg.bitmap.close(); return; }
-      const quality = evaluateFace(msg.faces, msg.matrices, msg.bitmap.width, msg.bitmap.height);
-      const filterQuality = evaluateFace(msg.faces, msg.matrices, msg.bitmap.width, msg.bitmap.height, 'filter');
-      this.present({ bitmap: msg.bitmap, quality, filterQuality, landmarks: msg.faces.length === 1 ? msg.faces[0] : null, inferenceMs: msg.inferenceMs,
+      const obscured: Quality | null = msg.faces.length === 1 && msg.flatNose
+        ? { ok: false, reason: 'obscured', frame: null, yaw: 0, pitch: 0, roll: 0 } : null;
+      const quality = obscured ?? evaluateFace(msg.faces, msg.matrices, msg.bitmap.width, msg.bitmap.height);
+      const filterQuality = obscured ?? evaluateFace(msg.faces, msg.matrices, msg.bitmap.width, msg.bitmap.height, 'filter');
+      // For frontal yaw both local frames use the same eye axis and nose size.
+      if (msg.liftedOpenings) for (const q of [quality, filterQuality]) {
+        if (q.frame?.regions) q.frame.regions.openings = msg.liftedOpenings;
+      }
+      this.present({ bitmap: msg.bitmap, quality, previewQuality: consultationPreview(quality, filterQuality), filterQuality, landmarks: msg.faces.length === 1 ? msg.faces[0] : null, inferenceMs: msg.inferenceMs,
         processingMs: performance.now() - msg.timestamp });
     };
     this.worker.onerror = () => this.fail('얼굴 추적 엔진이 중단되었습니다. 앱을 다시 실행해 주세요.');
@@ -55,60 +66,87 @@ export class Pipeline {
     this.heldFrame?.bitmap.close(); this.heldFrame = null;
   }
   private resetContinuity() {
-    this.clearHeldFrame(); this.filterActive = false; this.recovering = false; this.stableSince = null;
+    this.clearHeldFrame(); this.active = false; this.recovering = false;
+    this.stableSince = null; this.restoredAt = null;
   }
   private deliver(frame: TrackedFrame) {
     this.displayedFilterReady = liveFilterStrength(frame.filterQuality) > 0;
+    this.displayedPreviewReady = liveFilterStrength(frame.previewQuality, true) > 0;
     this.callbacks.frame(frame);
   }
   setFilterMode(enabled: boolean) {
     if (this.disposed || this.filterMode === enabled) return;
-    // Leaving the filter must expose the latest strict consultation quality.
-    const pending = this.heldFrame; this.heldFrame = null;
-    this.resetContinuity(); this.filterMode = enabled;
-    if (pending) this.deliver(pending);
-    this.filterActive = enabled && this.displayedFilterReady;
+    const pending = this.heldFrame, settling = this.recovering;
+    this.heldFrame = null;
+    this.resetContinuity(); this.filterMode = enabled; this.recovering = settling;
+    if (pending) this.present(pending);
+    else this.active = !settling && (enabled ? this.displayedFilterReady : this.displayedPreviewReady);
+  }
+  private waiting(frame: TrackedFrame): TrackedFrame {
+    if (!(this.filterMode ? frame.filterQuality : frame.previewQuality).ok) return frame;
+    const suppress = (q: Quality): Quality => q.ok ? { ...q, ok: false, frame: null, reason: 'recovering' } : q;
+    return { ...frame, previewQuality: suppress(frame.previewQuality), filterQuality: suppress(frame.filterQuality), quality: suppress(frame.quality) };
   }
   private present(frame: TrackedFrame) {
-    if (!this.filterMode) { this.deliver(frame); return; }
-    if (liveFilterStrength(frame.filterQuality) > 0) {
+    const now = performance.now();
+    const q = this.filterMode ? frame.filterQuality : frame.previewQuality;
+    const good = liveFilterStrength(q, !this.filterMode) > 0;
+    if (this.bitmapSize[0] !== frame.bitmap.width || this.bitmapSize[1] !== frame.bitmap.height) {
+      this.resetContinuity();
+      this.bitmapSize = [frame.bitmap.width, frame.bitmap.height];
+    }
+    if (good && this.recovering) {
+      if (this.stableSince === null || now - this.previousGoodAt > 200) this.stableSince = now;
+      this.previousGoodAt = now;
+    }
+    if (good && (!this.recovering || now - this.stableSince! >= 120)) {
       this.clearHeldFrame();
-      if (this.recovering) {
-        this.stableSince ??= performance.now();
-        if (performance.now() - this.stableSince < 120) {
-          this.deliver({ ...frame, filterQuality: { ...frame.filterQuality, ok: false, frame: null, reason: 'recovering' } }); return;
+      if (this.recovering && !this.active) this.restoredAt = now;
+      this.active = true; this.recovering = false; this.stableSince = null; this.lastReadyAt = now;
+      // Ease the effect back on consecutive current images after losing lock.
+      if (this.restoredAt !== null) {
+        const t = Math.min(1, (now - this.restoredAt) / 120);
+        if (t < 1) {
+          this.deliver({ ...frame, effectGain: t*t*(3-2*t), quality: this.waiting(frame).quality });
+          return;
         }
+        this.restoredAt = null;
       }
-      this.filterActive = true; this.recovering = false; this.stableSince = null;
       this.deliver(frame); return;
     }
-    this.stableSince = null;
-    if (this.filterActive && !['multiple', 'small'].includes(frame.filterQuality.reason)) {
-      // Keep the already rendered image AND its own coordinates together.
-      // One replacement bitmap only; repeated misses never extend the deadline.
+    if (!good) { this.stableSince = null; this.restoredAt = null; }
+    this.recovering = true;
+    // Missing detections and a modest manual pose boundary may keep the
+    // last COMPLETE display. A crop, obstruction or invalid geometry cannot.
+    const safeToHold = good || q.reason === 'missing' || (q.reason === 'pose' && frame.filterQuality.ok &&
+      Math.abs(frame.filterQuality.roll) <= 22 && frame.filterQuality.pitch <= 22);
+    const remaining = this.lastReadyAt + 300 - now;
+    if (this.active && safeToHold && remaining > 0) {
+      if (!this.heldFrame) this.callbacks.hold?.();
       this.heldFrame?.bitmap.close(); this.heldFrame = frame;
       this.holdTimeout ??= setTimeout(() => {
         const pending = this.heldFrame; this.heldFrame = null; this.holdTimeout = undefined;
-        this.filterActive = false; this.recovering = true;
-        if (pending) this.deliver(pending);
-      }, 300);
+        this.active = false;
+        if (pending) this.deliver(this.waiting(pending));
+      }, remaining);
       return;
     }
-    this.clearHeldFrame(); this.filterActive = false; this.recovering = true;
-    this.deliver(frame);
+    this.clearHeldFrame(); this.active = false;
+    this.deliver(this.waiting(frame));
   }
   private fail(message: string) {
     if (this.disposed) return;
     this.dispose(); this.callbacks.error(message);
   }
   setSource(source: HTMLVideoElement | HTMLImageElement | null) {
-    this.resetContinuity(); this.displayedFilterReady = false;
+    this.resetContinuity(); this.displayedFilterReady = false; this.displayedPreviewReady = false;
     this.gate.invalidate(); this.source = source; this.lastVideoTime = -1; this.imageSubmitted = false; this.paused = false;
   }
   setPaused(paused: boolean) {
-    this.resetContinuity();
+    const settling = this.recovering;
+    this.resetContinuity(); this.recovering = settling;
     this.paused = paused; this.gate.invalidate();
-    if (!paused) { this.lastVideoTime = -1; this.imageSubmitted = false; this.filterActive = this.filterMode && this.displayedFilterReady; }
+    if (!paused) { this.lastVideoTime = -1; this.imageSubmitted = false; this.active = !settling && (this.filterMode ? this.displayedFilterReady : this.displayedPreviewReady); }
   }
   private tick = () => {
     if (this.disposed) return;
@@ -154,7 +192,7 @@ export class Pipeline {
       });
   };
   dispose() {
-    this.resetContinuity(); this.displayedFilterReady = false;
+    this.resetContinuity(); this.displayedFilterReady = false; this.displayedPreviewReady = false;
     this.disposed = true; this.gate.invalidate(); this.source = null;
     clearTimeout(this.timeout); cancelAnimationFrame(this.animation); this.worker.terminate();
   }

@@ -1,4 +1,4 @@
-import { BEAUTY_CONTROLS, BEAUTY_PRESETS, sanitizeBeauty, type BeautySettings } from './beauty';
+import { BEAUTY_CONTROLS, DEFAULT_BEAUTY, sanitizeBeauty, type BeautySettings } from './beauty';
 import { NOSE_CONTROLS, ZERO, sanitizeAdjustments, type Adjustments } from './adjustments';
 
 export type NosePreset = { id: string; name: string; adjustments: Adjustments };
@@ -8,7 +8,7 @@ export const PREFERENCES_KEY = 'noseview.preferences.v1';
 export const MAX_NOSE_PRESETS = 50, MAX_PRESET_NAME = 32;
 // A user-named, editable starting point; not measurements of a public figure.
 export const DEFAULT_PREFERENCES: Preferences = {
-  beauty: { ...BEAUTY_PRESETS.natural }, autoNose: false, defaultNoseId: 'nose-default',
+  beauty: { ...DEFAULT_BEAUTY }, autoNose: false, defaultNoseId: 'nose-default',
   nosePresets: [{ id: 'nose-default', name: '이효리 코 타입', adjustments: { ...ZERO, width: -18, bridge: -10, projection: 10, tip: 8 } }],
 };
 const record = (v: unknown): v is Record<string, unknown> => Boolean(v && typeof v === 'object' && !Array.isArray(v));
@@ -55,7 +55,12 @@ export function parsePreferences(raw: string | null): { value: Preferences; warn
         if (!record(p) || typeof p.id !== 'string' || typeof p.name !== 'string') throw new Error('Preset');
         let adjustments: Adjustments;
         if (data.version === 2 && finiteLegacyNose(p.adjustments)) adjustments = migrateNose(p.adjustments);
-        else if (data.version === 3 && finiteNose(p.adjustments)) adjustments = sanitizeAdjustments(p.adjustments);
+        else if (data.version === 3 && record(p.adjustments)) {
+          // Eight-field v3 presets predate aperture width. Only default a missing field.
+          const fields = { nostrilWidth: 0, ...p.adjustments };
+          if (!finiteNose(fields)) throw new Error('Numbers');
+          adjustments = sanitizeAdjustments(fields);
+        }
         else throw new Error('Numbers');
         return { id: p.id, name: p.name, adjustments };
       });

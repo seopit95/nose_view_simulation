@@ -21,7 +21,7 @@ try {
   await installSyntheticCamera(page); await connectSyntheticCamera(page);
   await expect(page.locator('.right-panel').getByRole('slider')).toHaveCount(4);
   await expect(page.locator('.beauty-panel').getByRole('slider')).toHaveCount(2);
-  for (const name of ['콧대 폭', '콧볼 폭', '코끝 크기', '코끝 상하']) await expect(slider(name)).toBeEnabled();
+  for (const name of ['콧대 폭', '콧볼 폭(외측)', '코끝 크기', '코끝 상하']) await expect(slider(name)).toBeEnabled();
   await capture('simple');
   await button('가상 보기').click(); await button('보정 없음').click();
   const before = await pixels();

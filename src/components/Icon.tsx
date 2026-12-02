@@ -10,6 +10,7 @@ export function Icon({ name, size = 20 }: { name: string; size?: number }) {
     pause: <><path d="M8 5v14M16 5v14"/></>,
     play: <path d="m8 4 12 8-12 8V4Z"/>,
     plus: <path d="M12 5v14M5 12h14"/>,
+    expand: <path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/>,
     close: <path d="m6 6 12 12M6 18 18 6"/>,
     info: <><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v1"/></>,
     arrow: <path d="M4 12h16m-6-6 6 6-6 6"/>,

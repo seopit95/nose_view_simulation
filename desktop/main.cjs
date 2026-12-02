@@ -32,11 +32,16 @@ app.whenReady().then(async () => {
     callback({ cancel: !allowed });
   });
   session.defaultSession.setPermissionCheckHandler((contents, permission, origin, details) => {
-    return contents === window?.webContents && trusted(origin) && permission === 'media' && details.mediaType === 'video';
+    if (contents !== window?.webContents || !trusted(origin)) return false;
+    // Fullscreen is user-gesture gated and available only to the app's main document.
+    if (permission === 'fullscreen') return details.isMainFrame;
+    return permission === 'media' && details.mediaType === 'video';
   });
   session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) => {
+    if (contents !== window?.webContents || !trusted(details.requestingUrl)) return callback(false);
+    if (permission === 'fullscreen') return callback(details.isMainFrame);
     const videoOnly = details.mediaTypes?.length === 1 && details.mediaTypes[0] === 'video';
-    callback(contents === window?.webContents && trusted(details.requestingUrl) && permission === 'media' && videoOnly);
+    callback(permission === 'media' && videoOnly);
   });
   ipcMain.handle('noseview:save-png', async (event, dataUrl) => {
     if (event.sender !== window?.webContents || event.senderFrame !== window.webContents.mainFrame || !trusted(event.senderFrame.url)) return { saved: false, error: '요청을 확인할 수 없습니다.' };

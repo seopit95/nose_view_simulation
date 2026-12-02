@@ -17,7 +17,7 @@
     "start": "npm run build && electron .",
     "package": "npm run build && node scripts/package.mjs --no-zip",
     "make": "npm run build && node scripts/package.mjs",
-    "test:e2e": "node tests/e2e.mjs && node tests/lifecycle.mjs && node tests/camera-startup.mjs && node tests/beauty.mjs && node tests/preferences.mjs && node tests/nose-presets.mjs && node tests/live-filter.mjs && node tests/profile-filter.mjs && node tests/region-controls.mjs && node tests/consultation-ux.mjs && node tests/ui-layout.mjs",
+    "test:e2e": "node tests/e2e.mjs && node tests/lifecycle.mjs && node tests/camera-startup.mjs && node tests/beauty.mjs && node tests/preferences.mjs && node tests/nose-presets.mjs && node tests/live-filter.mjs && node tests/profile-filter.mjs && node tests/continuous-pose.mjs && node tests/full-profile.mjs && node tests/region-controls.mjs && node tests/consultation-ux.mjs && node tests/ui-layout.mjs",
     "verify": "npm test && npm run make && node scripts/run-packaged-test.mjs && npm audit"
   },
   "engines": {

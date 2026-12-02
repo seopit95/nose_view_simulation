@@ -48,7 +48,7 @@ try {
     return pixels.reduce((sum, value, index) => sum + Math.abs(value - window.__baseline[index]), 0);
   });
   assert.equal(zeroDifference, 0); check('Zero deformation is pixel-identical to original');
-  await range('콧볼 폭', -80); await range('콧대 폭', -55); await range('코끝 상하', 65);
+  await range('콧볼 폭(외측)', -80); await range('콧대 폭', -55); await range('코끝 상하', 65);
   await page.getByLabel('조절 영역 표시', { exact: true }).check();
   const deformation = await page.evaluate(() => {
     const source = document.querySelector('[data-testid=simulation-canvas]');
@@ -71,8 +71,8 @@ try {
   assert.equal(deformation.outside, 0); check('Actual GPU warp changes only nose area', deformation);
   await page.getByLabel('조절 영역 표시', { exact: true }).uncheck();
   await page.getByRole('button', { name: 'A안 저장', exact: true }).click();
-  await range('콧볼 폭', 35); await page.getByRole('button', { name: 'A안 불러오기', exact: true }).click();
-  await expect(page.getByRole('slider', { name: '콧볼 폭', exact: true })).toHaveValue('-80');
+  await range('콧볼 폭(외측)', 35); await page.getByRole('button', { name: 'A안 불러오기', exact: true }).click();
+  await expect(page.getByRole('slider', { name: '콧볼 폭(외측)', exact: true })).toHaveValue('-80');
   check('A/B/C stores and restores actual adjustment values');
   await page.getByRole('button', { name: '비교', exact: true }).click();
   await range('원본 비교 경계', 41);
@@ -138,19 +138,19 @@ try {
   assert.equal(cameraCalls[0].audio, false); check('Animated camera stream uses actual VIDEO inference', { cameraMetrics, constraints: cameraCalls[0] });
   await page.evaluate(() => window.__cameraTest.streams.at(-1).getVideoTracks()[0].dispatchEvent(new Event('mute')));
   await expect(page.getByText('웹캠 연결 유지 · 영상 대기', { exact: true })).toBeVisible();
-  await expect(page.getByRole('slider', { name: '콧볼 폭', exact: true })).toBeDisabled();
+  await expect(page.getByRole('slider', { name: '콧볼 폭(외측)', exact: true })).toBeDisabled();
   assert.equal(await page.evaluate(() => window.__cameraTest.streams.at(-1).getVideoTracks()[0].readyState), 'live');
   await page.evaluate(() => window.__cameraTest.streams.at(-1).getVideoTracks()[0].dispatchEvent(new Event('unmute')));
   await ready(); check('Temporary camera mute shows connected state and recovers');
   await page.getByRole('button', { name: '일시정지', exact: true }).click();
   await expect(page.getByText('화면 일시정지', { exact: true })).toBeVisible();
   const frozen = await page.locator('canvas').evaluate(canvas => canvas.toDataURL());
-  await range('콧볼 폭', 45);
+  await range('콧볼 폭(외측)', 45);
   const altered = await page.locator('canvas').evaluate(canvas => canvas.toDataURL());
   assert.notEqual(frozen, altered); check('Paused frame remains adjustable');
   await page.getByRole('button', { name: '다시 재생', exact: true }).click(); await ready();
   await page.evaluate(() => { window.__cameraTest.mode = 'multiple'; });
-  await expect(page.getByRole('slider', { name: '콧볼 폭', exact: true })).toBeDisabled({ timeout: 10000 });
+  await expect(page.getByRole('slider', { name: '콧볼 폭(외측)', exact: true })).toBeDisabled({ timeout: 10000 });
   await expect(page.getByText('한 분만 화면에 들어와 주세요', { exact: true }).first()).toBeVisible({ timeout: 10000 });
   check('Real model detects two faces and disables deformation');
   await page.evaluate(() => { window.__cameraTest.mode = 'missing'; });
@@ -161,7 +161,7 @@ try {
   await page.evaluate(() => { const track = window.__cameraTest.streams.at(-1).getVideoTracks()[0]; track.stop(); track.dispatchEvent(new Event('ended')); });
   await expect(page.getByRole('button', { name: '웹캠 연결', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'B안 저장', exact: true })).toBeDisabled();
-  await expect(page.getByRole('slider', { name: '콧볼 폭', exact: true })).toHaveValue('0');
+  await expect(page.getByRole('slider', { name: '콧볼 폭(외측)', exact: true })).toHaveValue('0');
   check('Unplug event clears preview and temporary consultation settings');
 
   await page.evaluate(() => { window.__cameraTest.denied = true; });
@@ -180,7 +180,7 @@ try {
   await page.getByRole('button', { name: 'C안 저장', exact: true }).click();
   await page.getByRole('button', { name: '새 상담', exact: true }).click();
   await page.getByRole('button', { name: '새 상담 시작', exact: true }).click();
-  await expect(page.getByRole('slider', { name: '콧볼 폭', exact: true })).toBeDisabled();
+  await expect(page.getByRole('slider', { name: '콧볼 폭(외측)', exact: true })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'C안 저장', exact: true })).toBeDisabled();
   check('New consultation shuts down input and clears all slots');
 
