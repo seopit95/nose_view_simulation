@@ -145,7 +145,8 @@ export default function App() {
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new DOMException('Unavailable', 'NotSupportedError');
       acquired = await navigator.mediaDevices.getUserMedia({ audio: false, video: {
-        ...(selected ? { deviceId: { exact: selected } } : {}),
+        // Without a chosen device, phones open the front (selfie) camera; desktop webcams ignore this preference.
+        ...(selected ? { deviceId: { exact: selected } } : { facingMode: { ideal: 'user' } }),
         width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30, max: 30 },
       } });
       if (operation.current !== token) { acquired.getTracks().forEach(track => track.stop()); return; }

@@ -73,6 +73,13 @@
 - 환자 기록·원격 업데이트·라이선스 관리가 요청되면 별도 범위와 실패/복구 계약을 설계한다. 현재 미구현 기능이 이미 제공되는 것처럼 안내하지 않는다.
 - 외부 업로드·전송·출시가 현재 요청에 포함되지 않았다면 먼저 검토 가능한 산출물을 준비하고 실제 실행 전에 확인한다.
 
+## 웹 검수 배포 (2026-12-16)
+
+- 외부 검수용 웹 주소: `https://noseview.dskim2104.workers.dev` (Cloudflare Workers 정적 자산, 사용자 본인 계정). 주소를 아는 누구나 열 수 있으며 영상은 보는 사람의 브라우저에서만 처리한다.
+- 갱신: `npm run build` 후 `npx wrangler@4 deploy --assets=./dist --name=noseview --compatibility-date=2026-12-07`. `wrangler pages ...`는 Workers로 위임되어 실패한다.
+- claude.ai 아티팩트는 카메라(getUserMedia)를 막으므로 사용하지 않는다.
+- 웹판 PNG 저장은 브라우저 다운로드이며 Electron 저장 정책의 검증 근거가 아니다. 900px 이하 화면은 한 열 배치와 상단 고정 미리보기를 쓰고, 장치를 고르지 않으면 전면 카메라(`facingMode: user`)를 우선 요청한다. 실제 iPhone Safari 동작은 미검증이다.
+
 ## macOS 배포 서명 경계
 
 로컬 개발용 패키지는 Electron 앱 이름과 Info.plist 변경 이후 내부 코드부터 앱 전체까지 임시 서명하고 `codesign --verify --deep --strict`를 통과해야 한다. 이는 Developer ID 인증서·Apple 공증을 대체하지 않는다. 다른 사람에게 배포하는 다운로드는 별도로 Developer ID 서명·공증을 하고 Gatekeeper 검사까지 확인한다. 사용자 보안 설정은 변경하지 않는다.

@@ -383,6 +383,48 @@ dialog::backdrop { background: #172b4e66; backdrop-filter: blur(5px); }
   .workspace { --capture-panel-width: 216px; --contour-panel-width: 250px; }
 }
 
+/* Phone and narrow tablet: one scrolling column with the camera preview pinned on top while sliders move. */
+@media (max-width: 900px) {
+  html { scroll-padding-top: calc(min(62dvh, 560px) + 12px); }
+  .app-shell { height: auto; min-height: 100dvh; min-width: 0; }
+  .topbar { height: auto; flex-wrap: wrap; gap: 10px; padding: 10px 12px; }
+  .brand { font-size: 22px; gap: 8px; }
+  .brand-mark { width: 36px; height: 36px; border-radius: 13px; }
+  .brand small, .prototype-tag { display: none; }
+  .topbar-actions { gap: 6px; }
+  .new-session { min-height: 38px; padding: 8px 11px; font-size: 12px; }
+  .topbar-center { order: 3; width: 100%; }
+  .session-tabs { flex: 1; }
+  .session-tabs button { flex: 1; padding-inline: 8px; font-size: 13px; }
+  .workspace, .filter-view .workspace { display: flex; flex-direction: column; gap: 12px; padding: 12px; }
+  .workspace:not(.camera-fullscreen) :is(.left-panel, .main-panel) { display: contents; }
+  .workspace:not(.camera-fullscreen) .left-panel > :is(.section-heading, .panel-intro) { display: none; }
+  .workspace.capture-collapsed:not(.camera-fullscreen) .left-panel > * { display: none; }
+  .workspace:not(.camera-fullscreen) .page-heading { order: 1; margin: 0; align-items: center; }
+  .page-heading h1, .filter-view .page-heading h1 { margin: 0; font-size: 19px; }
+  .capture-toggle { margin-top: 0; }
+  .workspace:not(.camera-fullscreen) .camera-card { order: 2; margin: 0; }
+  .filter-controls { order: 2; flex-wrap: wrap; margin: 0; }
+  .filter-controls select { width: 100%; }
+  .filter-controls .camera-connect { flex: 1; }
+  .workspace:not(.camera-fullscreen) .preview-card:not(.preview-expanded) {
+    order: 3; position: sticky; top: 0; z-index: 5; flex: none; height: min(62dvh, 560px); border-radius: 18px;
+  }
+  .preview-toolbar { height: auto; min-height: 48px; flex-wrap: wrap; padding: 6px 8px; gap: 6px; }
+  .preview-tools { flex-wrap: wrap; gap: 6px; }
+  .workspace:not(.camera-fullscreen) :is(.preview-note, .preview-tools > .preview-size:first-of-type:not(:only-of-type)) { display: none; }
+  .photo-stage { min-height: 160px; }
+  .preview-bottom { min-height: 46px; padding: 5px 8px; }
+  .workspace:not(.camera-fullscreen) :is(.under-preview, .filter-summary) { order: 4; margin: 0 2px; }
+  .workspace:not(.camera-fullscreen) .right-panel { order: 5; overflow: visible; padding: 18px 14px 14px; }
+  .control-scroll { overflow: visible; padding-right: 0; }
+  .workspace:not(.camera-fullscreen) :is(.beauty-panel, .shooting-tips, .privacy-note) { order: 6; }
+  .workspace:not(.camera-fullscreen) .simulation-notice { order: 7; }
+  .slider-field input[type=range], .beauty-control input[type=range] { min-height: 30px; }
+  .app-footer { height: auto; flex-wrap: wrap; gap: 4px 12px; padding: 10px 12px; }
+  .toast { bottom: 20px; width: max-content; max-width: calc(100vw - 24px); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
