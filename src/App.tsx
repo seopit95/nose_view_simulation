@@ -40,7 +40,9 @@ export default function App() {
   const [beauty, setBeauty] = useState<BeautySettings>({ ...preferences.beauty });
   const [resolution, setResolution] = useState('');
   const [slots, setSlots] = useState<(Adjustments | null)[]>([null, null, null]);
-  const [mode, setMode] = useState<ViewMode>('compare'), [split, setSplit] = useState(.5), [hold, setHold] = useState(false);
+  // Phones show the simulated face directly, without the before/after split.
+  const phone = useRef(window.matchMedia('(max-width: 900px)')).current;
+  const [mode, setMode] = useState<ViewMode>(phone.matches ? 'simulation' : 'compare'), [split, setSplit] = useState(.5), [hold, setHold] = useState(false);
   const [paused, setPausedState] = useState(false), pauseRequested = useRef(false);
   const [previewExpanded, setPreviewExpanded] = useState(false);
   const [captureOpen, setCaptureOpen] = useState(true), [contourOpen, setContourOpen] = useState(false);
@@ -209,6 +211,10 @@ export default function App() {
     if (image) setExportImage(image);
   }
   useEffect(() => { if (source === 'camera') setSheetPanel('contour'); }, [source]);
+  useEffect(() => {
+    const leaveCompare = () => { if (phone.matches) setMode(current => current === 'compare' ? 'simulation' : current); };
+    phone.addEventListener('change', leaveCompare); return () => phone.removeEventListener('change', leaveCompare);
+  }, [phone]);
   useEffect(() => {
     // Child renderer effects run first. A failed WebGL renderer must stop startup.
     if (failed.current) return;
