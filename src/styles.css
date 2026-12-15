@@ -384,7 +384,8 @@ dialog::backdrop { background: #172b4e66; backdrop-filter: blur(5px); }
 }
 
 .sheet-handle { display: none; }
-/* Phone and narrow tablet: the camera fills the screen; every control lives in a bottom sheet that slides up and down. */
+/* Phone and narrow tablet: the camera fills the screen above a bottom sheet. The sheet panels scroll on their own,
+   never as an ancestor of the camera, because iOS clips fixed elements inside a scrolling ancestor. */
 @media (max-width: 900px) {
   .app-shell { height: 100dvh; min-width: 0; overflow: hidden; }
   .topbar { height: 56px; flex-wrap: nowrap; gap: 6px; padding: 0 8px; }
@@ -397,29 +398,17 @@ dialog::backdrop { background: #172b4e66; backdrop-filter: blur(5px); }
   .new-session { min-height: 36px; padding: 6px 8px; font-size: 11px; border-radius: 10px; white-space: nowrap; }
   .toast { top: 64px; bottom: auto; width: max-content; max-width: calc(100vw - 24px); }
 
-  .workspace:not(.camera-fullscreen) {
-    --sheet: calc(52px + env(safe-area-inset-bottom));
-    position: fixed; inset: auto 0 0; z-index: 6; height: var(--sheet);
-    display: flex; flex-direction: column; gap: 12px; padding: 0 12px calc(16px + env(safe-area-inset-bottom));
-    overflow: hidden; background: var(--surface); border-radius: 20px 20px 0 0; box-shadow: 0 -6px 28px #10182724;
-    transition: height 230ms var(--ease);
+  .workspace:not(.camera-fullscreen) { --handle: 52px; --sheet: calc(var(--handle) + env(safe-area-inset-bottom)); display: block; padding: 0; }
+  .workspace.sheet-open:not(.camera-fullscreen) { --sheet: 40dvh; }
+  .workspace:not(.camera-fullscreen)::before {
+    content: ''; position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; height: var(--sheet);
+    background: var(--surface); border-radius: 20px 20px 0 0; box-shadow: 0 -6px 28px #10182724;
   }
-  .workspace.sheet-open:not(.camera-fullscreen) { --sheet: 40dvh; overflow-y: auto; overscroll-behavior: contain; }
-  .workspace:not(.camera-fullscreen) :is(.left-panel, .main-panel) { display: contents; }
-  .workspace:not(.camera-fullscreen) :is(.sheet-handle, .left-panel > *, .main-panel > *, .right-panel) { flex-shrink: 0; }
-  .workspace:not(.camera-fullscreen) :is(.page-heading, .left-panel > .section-heading, .left-panel > .panel-intro) { display: none; }
-
-  .workspace:not(.camera-fullscreen) .sheet-handle {
-    order: 0; position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between;
-    height: 52px; margin: 0 -12px; padding: 6px 18px 0; background: var(--surface); border-radius: 20px 20px 0 0;
-    font-size: 14px; font-weight: 700; color: var(--text);
-  }
-  .sheet-handle::before { content: ''; position: absolute; top: 7px; left: calc(50% - 18px); width: 36px; height: 4px; border-radius: 2px; background: #cbd4e2; }
-  .sheet-handle small { color: var(--brand-text); font-size: 12px; font-weight: 600; }
+  .workspace:not(.camera-fullscreen) :is(.page-heading, .under-preview, .filter-summary, .simulation-notice) { display: none; }
 
   .workspace:not(.camera-fullscreen) .preview-card:not(.preview-expanded) {
     position: fixed; top: 56px; left: 0; right: 0; bottom: var(--sheet); z-index: 1;
-    border: 0; border-radius: 0; box-shadow: none; background: #101827; transition: bottom 230ms var(--ease);
+    border: 0; border-radius: 0; box-shadow: none; background: #101827;
   }
   .preview-toolbar { height: 44px; padding: 0 8px; gap: 6px; background: var(--surface); }
   .workspace:not(.camera-fullscreen) :is(.preview-note, .preview-tools > .preview-size) { display: none; }
@@ -428,16 +417,34 @@ dialog::backdrop { background: #172b4e66; backdrop-filter: blur(5px); }
   .tracking-status { min-width: 0; font-size: 10px; white-space: nowrap; overflow: hidden; }
   .preview-actions button { padding: 6px; font-size: 10px; }
 
-  .workspace:not(.camera-fullscreen) :is(.camera-card, .filter-controls) { order: 1; margin: 0; }
-  .workspace.camera-live:not(.camera-fullscreen) .camera-card { order: 4; }
-  .filter-controls { flex-wrap: wrap; }
+  .workspace:not(.camera-fullscreen) .sheet-handle {
+    position: fixed; left: 0; right: 0; bottom: calc(var(--sheet) - var(--handle)); z-index: 7; height: var(--handle);
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px 0;
+    color: var(--text); font-size: 14px;
+  }
+  .sheet-handle::before { content: ''; position: absolute; top: 5px; left: calc(50% - 18px); width: 36px; height: 4px; border-radius: 2px; background: #cbd4e2; }
+  .sheet-tabs { display: flex; gap: 4px; padding: 3px; border-radius: 12px; background: #f1f4f8; }
+  .sheet-tabs button { min-height: 34px; padding: 6px 12px; border-radius: 9px; font-size: 13px; font-weight: 600; color: var(--secondary); }
+  .sheet-tabs button[aria-pressed=true] { background: var(--surface); color: var(--brand-text); box-shadow: 0 2px 8px #253a6212; }
+  .sheet-toggle { min-height: 34px; padding: 6px 12px; border-radius: 10px; background: var(--brand-soft); color: var(--brand-text); font-size: 12px; font-weight: 650; }
+
+  .workspace:not(.camera-fullscreen) :is(.left-panel, .right-panel, .filter-controls) {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; height: calc(var(--sheet) - var(--handle)); width: auto;
+    margin: 0; padding: 4px 14px calc(12px + env(safe-area-inset-bottom)); transform: none;
+    border: 0; border-radius: 0; box-shadow: none; background: var(--surface); overscroll-behavior: contain;
+  }
+  .workspace:not(.camera-fullscreen) .left-panel { overflow-y: auto; }
+  .workspace:not(.camera-fullscreen) .right-panel { display: block; overflow-y: auto; }
+  .workspace:not(.camera-fullscreen) .control-scroll { overflow: visible; padding-right: 0; }
+  .workspace:not(.camera-fullscreen) .filter-controls { display: flex; flex-wrap: wrap; align-content: flex-start; overflow-y: auto; }
+  .workspace:not(.camera-fullscreen):not(.sheet-open) :is(.left-panel, .right-panel, .filter-controls),
+  .workspace.sheet-contour:not(.camera-fullscreen) .left-panel,
+  .workspace.sheet-capture:not(.camera-fullscreen) .right-panel,
+  .filter-view .workspace:not(.camera-fullscreen) :is(.left-panel, .right-panel) { display: none; }
+  .workspace:not(.camera-fullscreen) .left-panel > :is(.section-heading, .panel-intro),
+  .workspace:not(.camera-fullscreen) .right-panel .control-scroll > :is(.section-heading, .panel-intro) { display: none; }
   .filter-controls select { width: 100%; }
   .filter-controls .camera-connect { flex: 1; }
-  .workspace:not(.camera-fullscreen) .right-panel { order: 2; overflow: visible; padding: 0; border: 0; border-radius: 0; box-shadow: none; }
-  .control-scroll { overflow: visible; padding-right: 0; }
-  .workspace:not(.camera-fullscreen) :is(.under-preview, .filter-summary) { order: 3; margin: 0 2px; }
-  .workspace:not(.camera-fullscreen) :is(.beauty-panel, .shooting-tips, .privacy-note) { order: 4; }
-  .workspace:not(.camera-fullscreen) .simulation-notice { order: 5; }
   .slider-field input[type=range], .beauty-control input[type=range] { min-height: 30px; }
 }
 

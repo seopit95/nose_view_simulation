@@ -45,7 +45,7 @@ export default function App() {
   const [previewExpanded, setPreviewExpanded] = useState(false);
   const [captureOpen, setCaptureOpen] = useState(true), [contourOpen, setContourOpen] = useState(false);
   // Phone layout only: the controls below the camera open and close as a bottom sheet.
-  const [sheetOpen, setSheetOpen] = useState(true);
+  const [sheetOpen, setSheetOpen] = useState(true), [sheetPanel, setSheetPanel] = useState<'contour' | 'capture'>('capture');
   const [fullscreen, setFullscreen] = useState(false);
   const workspace = useRef<HTMLDivElement>(null), fullscreenToggle = useRef<HTMLButtonElement>(null);
   const nativeFullscreenSince = useRef<number | null>(null), exitingFullscreen = useRef(false);
@@ -208,6 +208,7 @@ export default function App() {
     const image = viewport.current?.capture(`웹캠 캡처 · ${new Date().toLocaleString('ko-KR')}`);
     if (image) setExportImage(image);
   }
+  useEffect(() => { if (source === 'camera') setSheetPanel('contour'); }, [source]);
   useEffect(() => {
     // Child renderer effects run first. A failed WebGL renderer must stop startup.
     if (failed.current) return;
@@ -297,11 +298,15 @@ export default function App() {
         <button className="new-session" onClick={() => resetDialog.current?.showModal()}><Icon name="plus" size={17}/>새 상담</button></div>
     </header>
 
-    <div ref={workspace} className={`workspace${fullscreen ? ' camera-fullscreen' : ''}${!captureOpen ? ' capture-collapsed' : ''}${sheetOpen ? ' sheet-open' : ''}${source === 'camera' ? ' camera-live' : ''}`}
+    <div ref={workspace} className={`workspace${fullscreen ? ' camera-fullscreen' : ''}${!captureOpen ? ' capture-collapsed' : ''}${sheetOpen ? ' sheet-open' : ''} sheet-${sheetPanel}`}
       id="session-workspace" role="tabpanel" aria-labelledby={isFilter ? 'filter-tab' : 'consultation-tab'}
       onKeyDown={e => { if (fullscreen && e.key === 'Escape') { e.preventDefault(); void exitFullscreen(); } }}>
-      <button className="sheet-handle" aria-expanded={sheetOpen} onClick={() => setSheetOpen(open => !open)}>
-        <span>{isFilter ? '카메라 설정' : '코 조절 · 촬영 설정'}</span><small>{sheetOpen ? '내리기' : '올리기'}</small></button>
+      <div className="sheet-handle">
+        {isFilter ? <strong>카메라 설정</strong> : <div className="sheet-tabs" role="group" aria-label="아래 시트 내용">
+          {(['contour', 'capture'] as const).map(panel => <button key={panel} aria-pressed={sheetPanel === panel}
+            onClick={() => { setSheetPanel(panel); setSheetOpen(true); }}>{panel === 'contour' ? '코 조절' : '카메라 · 톤'}</button>)}</div>}
+        <button className="sheet-toggle" aria-expanded={sheetOpen} onClick={() => setSheetOpen(open => !open)}>{sheetOpen ? '내리기' : '올리기'}</button>
+      </div>
       <aside id="capture-environment" className="left-panel" inert={!captureOpen || fullscreen} aria-hidden={!captureOpen || fullscreen}><div className="section-heading"><h2>촬영 환경</h2></div>
         <p className="panel-intro">편안하게 정면을 바라보세요.<br/>한 사람의 얼굴만 담아 주세요.</p>
         <div className="camera-card"><div className="camera-card-title"><Icon name="camera"/><strong>카메라</strong><span className={`dot ${source === 'camera' ? 'on' : ''}`}/></div>
