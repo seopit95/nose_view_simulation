@@ -78,7 +78,7 @@
 - 외부 검수용 웹 주소: `https://noseview.dskim2104.workers.dev` (Cloudflare Workers 정적 자산, 사용자 본인 계정). 주소를 아는 누구나 열 수 있으며 영상은 보는 사람의 브라우저에서만 처리한다.
 - 갱신: `npm run build` 후 `npx wrangler@4 deploy --assets=./dist --name=noseview --compatibility-date=2026-12-07`. `wrangler pages ...`는 Workers로 위임되어 실패한다.
 - claude.ai 아티팩트는 카메라(getUserMedia)를 막으므로 사용하지 않는다.
-- 웹판 PNG 저장은 브라우저 다운로드이며 Electron 저장 정책의 검증 근거가 아니다. 900px 이하 화면은 한 열 배치와 상단 고정 미리보기를 쓰고, 장치를 고르지 않으면 전면 카메라(`facingMode: user`)를 우선 요청한다. 실제 iPhone Safari 동작은 미검증이다.
+- 웹판 PNG 저장은 브라우저 다운로드이며 Electron 저장 정책의 검증 근거가 아니다. 900px 이하 화면은 카메라 미리보기를 화면 가득 표시하고 모든 조절·설정을 하단 시트(올리기 40dvh / 내리기 손잡이만)에 두며, 장치를 고르지 않으면 전면 카메라(`facingMode: user`)를 우선 요청한다. 실제 iPhone Safari 동작은 미검증이다.
 
 ## macOS 배포 서명 경계
 

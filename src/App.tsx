@@ -44,6 +44,8 @@ export default function App() {
   const [paused, setPausedState] = useState(false), pauseRequested = useRef(false);
   const [previewExpanded, setPreviewExpanded] = useState(false);
   const [captureOpen, setCaptureOpen] = useState(true), [contourOpen, setContourOpen] = useState(false);
+  // Phone layout only: the controls below the camera open and close as a bottom sheet.
+  const [sheetOpen, setSheetOpen] = useState(true);
   const [fullscreen, setFullscreen] = useState(false);
   const workspace = useRef<HTMLDivElement>(null), fullscreenToggle = useRef<HTMLButtonElement>(null);
   const nativeFullscreenSince = useRef<number | null>(null), exitingFullscreen = useRef(false);
@@ -295,9 +297,11 @@ export default function App() {
         <button className="new-session" onClick={() => resetDialog.current?.showModal()}><Icon name="plus" size={17}/>새 상담</button></div>
     </header>
 
-    <div ref={workspace} className={`workspace${fullscreen ? ' camera-fullscreen' : ''}${!captureOpen ? ' capture-collapsed' : ''}`}
+    <div ref={workspace} className={`workspace${fullscreen ? ' camera-fullscreen' : ''}${!captureOpen ? ' capture-collapsed' : ''}${sheetOpen ? ' sheet-open' : ''}${source === 'camera' ? ' camera-live' : ''}`}
       id="session-workspace" role="tabpanel" aria-labelledby={isFilter ? 'filter-tab' : 'consultation-tab'}
       onKeyDown={e => { if (fullscreen && e.key === 'Escape') { e.preventDefault(); void exitFullscreen(); } }}>
+      <button className="sheet-handle" aria-expanded={sheetOpen} onClick={() => setSheetOpen(open => !open)}>
+        <span>{isFilter ? '카메라 설정' : '코 조절 · 촬영 설정'}</span><small>{sheetOpen ? '내리기' : '올리기'}</small></button>
       <aside id="capture-environment" className="left-panel" inert={!captureOpen || fullscreen} aria-hidden={!captureOpen || fullscreen}><div className="section-heading"><h2>촬영 환경</h2></div>
         <p className="panel-intro">편안하게 정면을 바라보세요.<br/>한 사람의 얼굴만 담아 주세요.</p>
         <div className="camera-card"><div className="camera-card-title"><Icon name="camera"/><strong>카메라</strong><span className={`dot ${source === 'camera' ? 'on' : ''}`}/></div>

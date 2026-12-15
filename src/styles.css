@@ -383,46 +383,62 @@ dialog::backdrop { background: #172b4e66; backdrop-filter: blur(5px); }
   .workspace { --capture-panel-width: 216px; --contour-panel-width: 250px; }
 }
 
-/* Phone and narrow tablet: one scrolling column with the camera preview pinned on top while sliders move. */
+.sheet-handle { display: none; }
+/* Phone and narrow tablet: the camera fills the screen; every control lives in a bottom sheet that slides up and down. */
 @media (max-width: 900px) {
-  html { scroll-padding-top: calc(min(62dvh, 560px) + 12px); }
-  .app-shell { height: auto; min-height: 100dvh; min-width: 0; }
-  .topbar { height: auto; flex-wrap: wrap; gap: 10px; padding: 10px 12px; }
-  .brand { font-size: 22px; gap: 8px; }
-  .brand-mark { width: 36px; height: 36px; border-radius: 13px; }
-  .brand small, .prototype-tag { display: none; }
-  .topbar-actions { gap: 6px; }
-  .new-session { min-height: 38px; padding: 8px 11px; font-size: 12px; }
-  .topbar-center { order: 3; width: 100%; }
-  .session-tabs { flex: 1; }
-  .session-tabs button { flex: 1; padding-inline: 8px; font-size: 13px; }
-  .workspace, .filter-view .workspace { display: flex; flex-direction: column; gap: 12px; padding: 12px; }
+  .app-shell { height: 100dvh; min-width: 0; overflow: hidden; }
+  .topbar { height: 56px; flex-wrap: nowrap; gap: 6px; padding: 0 8px; }
+  .brand > span:not(.brand-mark), .prototype-tag, .app-footer, .new-session svg { display: none; }
+  .brand-mark { width: 34px; height: 34px; border-radius: 12px; }
+  .topbar-center { flex: 1; }
+  .session-tabs { flex: 1; padding: 3px; border-radius: 12px; }
+  .session-tabs button { flex: 1; min-height: 36px; padding: 6px 4px; font-size: 12px; border-radius: 9px; white-space: nowrap; }
+  .topbar-actions { gap: 4px; }
+  .new-session { min-height: 36px; padding: 6px 8px; font-size: 11px; border-radius: 10px; white-space: nowrap; }
+  .toast { top: 64px; bottom: auto; width: max-content; max-width: calc(100vw - 24px); }
+
+  .workspace:not(.camera-fullscreen) {
+    --sheet: calc(52px + env(safe-area-inset-bottom));
+    position: fixed; inset: auto 0 0; z-index: 6; height: var(--sheet);
+    display: flex; flex-direction: column; gap: 12px; padding: 0 12px calc(16px + env(safe-area-inset-bottom));
+    overflow: hidden; background: var(--surface); border-radius: 20px 20px 0 0; box-shadow: 0 -6px 28px #10182724;
+    transition: height 230ms var(--ease);
+  }
+  .workspace.sheet-open:not(.camera-fullscreen) { --sheet: 40dvh; overflow-y: auto; overscroll-behavior: contain; }
   .workspace:not(.camera-fullscreen) :is(.left-panel, .main-panel) { display: contents; }
-  .workspace:not(.camera-fullscreen) .left-panel > :is(.section-heading, .panel-intro) { display: none; }
-  .workspace.capture-collapsed:not(.camera-fullscreen) .left-panel > * { display: none; }
-  .workspace:not(.camera-fullscreen) .page-heading { order: 1; margin: 0; align-items: center; }
-  .page-heading h1, .filter-view .page-heading h1 { margin: 0; font-size: 19px; }
-  .capture-toggle { margin-top: 0; }
-  .workspace:not(.camera-fullscreen) .camera-card { order: 2; margin: 0; }
-  .filter-controls { order: 2; flex-wrap: wrap; margin: 0; }
+  .workspace:not(.camera-fullscreen) :is(.sheet-handle, .left-panel > *, .main-panel > *, .right-panel) { flex-shrink: 0; }
+  .workspace:not(.camera-fullscreen) :is(.page-heading, .left-panel > .section-heading, .left-panel > .panel-intro) { display: none; }
+
+  .workspace:not(.camera-fullscreen) .sheet-handle {
+    order: 0; position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between;
+    height: 52px; margin: 0 -12px; padding: 6px 18px 0; background: var(--surface); border-radius: 20px 20px 0 0;
+    font-size: 14px; font-weight: 700; color: var(--text);
+  }
+  .sheet-handle::before { content: ''; position: absolute; top: 7px; left: calc(50% - 18px); width: 36px; height: 4px; border-radius: 2px; background: #cbd4e2; }
+  .sheet-handle small { color: var(--brand-text); font-size: 12px; font-weight: 600; }
+
+  .workspace:not(.camera-fullscreen) .preview-card:not(.preview-expanded) {
+    position: fixed; top: 56px; left: 0; right: 0; bottom: var(--sheet); z-index: 1;
+    border: 0; border-radius: 0; box-shadow: none; background: #101827; transition: bottom 230ms var(--ease);
+  }
+  .preview-toolbar { height: 44px; padding: 0 8px; gap: 6px; background: var(--surface); }
+  .workspace:not(.camera-fullscreen) :is(.preview-note, .preview-tools > .preview-size) { display: none; }
+  .photo-stage { min-height: 0; background: #101827; }
+  .preview-bottom { min-height: 40px; padding: 2px 8px; flex-wrap: nowrap; background: var(--surface); }
+  .tracking-status { min-width: 0; font-size: 10px; white-space: nowrap; overflow: hidden; }
+  .preview-actions button { padding: 6px; font-size: 10px; }
+
+  .workspace:not(.camera-fullscreen) :is(.camera-card, .filter-controls) { order: 1; margin: 0; }
+  .workspace.camera-live:not(.camera-fullscreen) .camera-card { order: 4; }
+  .filter-controls { flex-wrap: wrap; }
   .filter-controls select { width: 100%; }
   .filter-controls .camera-connect { flex: 1; }
-  .workspace:not(.camera-fullscreen) .preview-card:not(.preview-expanded) {
-    order: 3; position: sticky; top: 0; z-index: 5; flex: none; height: min(62dvh, 560px); border-radius: 18px;
-  }
-  .preview-toolbar { height: auto; min-height: 48px; flex-wrap: wrap; padding: 6px 8px; gap: 6px; }
-  .preview-tools { flex-wrap: wrap; gap: 6px; }
-  .workspace:not(.camera-fullscreen) :is(.preview-note, .preview-tools > .preview-size:first-of-type:not(:only-of-type)) { display: none; }
-  .photo-stage { min-height: 160px; }
-  .preview-bottom { min-height: 46px; padding: 5px 8px; }
-  .workspace:not(.camera-fullscreen) :is(.under-preview, .filter-summary) { order: 4; margin: 0 2px; }
-  .workspace:not(.camera-fullscreen) .right-panel { order: 5; overflow: visible; padding: 18px 14px 14px; }
+  .workspace:not(.camera-fullscreen) .right-panel { order: 2; overflow: visible; padding: 0; border: 0; border-radius: 0; box-shadow: none; }
   .control-scroll { overflow: visible; padding-right: 0; }
-  .workspace:not(.camera-fullscreen) :is(.beauty-panel, .shooting-tips, .privacy-note) { order: 6; }
-  .workspace:not(.camera-fullscreen) .simulation-notice { order: 7; }
+  .workspace:not(.camera-fullscreen) :is(.under-preview, .filter-summary) { order: 3; margin: 0 2px; }
+  .workspace:not(.camera-fullscreen) :is(.beauty-panel, .shooting-tips, .privacy-note) { order: 4; }
+  .workspace:not(.camera-fullscreen) .simulation-notice { order: 5; }
   .slider-field input[type=range], .beauty-control input[type=range] { min-height: 30px; }
-  .app-footer { height: auto; flex-wrap: wrap; gap: 4px 12px; padding: 10px 12px; }
-  .toast { bottom: 20px; width: max-content; max-width: calc(100vw - 24px); }
 }
 
 @media (prefers-reduced-motion: reduce) {
