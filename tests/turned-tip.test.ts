@@ -4,15 +4,18 @@ import { evaluateFace, inverseWarp, ZERO } from '../src/core/geometry';
 
 const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -50, 1];
 
-it('살짝 돌린 얼굴에서 코끝 상하는 실제 코끝을 중심으로 좌우 대칭으로 움직인다', () => {
+it('살짝 돌린 얼굴에서 코끝 상하는 실제 코끝을 중심으로, 반대쪽은 더 좁게 움직인다', () => {
   // About 20° of turn moves the projected tip off the nasion–subnasale midline.
-  const profile = { turn: 0, tip: { x: .25, y: .3 } };
+  const t = .25, profile = { turn: 0, tip: { x: t, y: .3 } };
+  const lift = (x: number, amount: number) => inverseWarp({ x, y: .3 }, { ...ZERO, tip: amount }, profile).y - .3;
   for (const amount of [-100, 100]) {
-    const left = { x: profile.tip.x - .2, y: .3 }, right = { x: profile.tip.x + .2, y: .3 };
-    const dyLeft = inverseWarp(left, { ...ZERO, tip: amount }, profile).y - left.y;
-    const dyRight = inverseWarp(right, { ...ZERO, tip: amount }, profile).y - right.y;
-    expect(Math.abs(dyLeft)).toBeGreaterThan(0);
-    expect(dyLeft).toBeCloseTo(dyRight, 10);
+    // The tip itself moves fully; a frontal-like nose is unchanged.
+    expect(Math.abs(lift(t, amount))).toBeGreaterThan(Math.abs(lift(t - .2, amount)));
+    // The foreshortened far nostril moves less than the same image distance on the near side.
+    expect(Math.abs(lift(t + .2, amount))).toBeLessThan(Math.abs(lift(t - .2, amount)));
+    // The field fades to nothing at the nose edge instead of stopping at a seam.
+    expect(Math.abs(lift(.949, amount))).toBeLessThan(1e-4);
+    expect(Math.abs(lift(-.949, amount))).toBeLessThan(1e-4);
   }
 });
 

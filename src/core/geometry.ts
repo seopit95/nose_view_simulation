@@ -33,11 +33,13 @@ export function inverseWarp(p: Point, input: Partial<Adjustments>, profile?: Nos
   const envelope = Math.max(0, 1 - (p.x / .95) ** 2 - (p.y / .82) ** 2) ** 2;
   const lower = Math.exp(-(((p.y - .23) / .45) ** 2));
   const bridge = Math.exp(-(((p.y + .26) / .32) ** 2));
-  // Center the tip lift on the observed tip even before the profile blend: a slight turn moves it off the midline.
-  const tip = Math.exp(-(((p.x - (profile?.tip.x ?? 0)) / .45) ** 2) - ((p.y - tipY) / .32) ** 2);
-  // Its falloff follows the tip too (bounded, frontal blend only) so both sides of a turned tip fade alike.
-  const tipShift = Math.max(-.35, Math.min(.35, profile?.tip.x ?? 0)) * (1 - side);
-  const tipEnvelope = envelope > 0 ? Math.max(0, 1 - ((p.x - tipShift) / .95) ** 2 - (p.y / .82) ** 2) ** 2 : 0;
+  // Before the profile blend, center the tip lift on the observed tip. Each side
+  // is rescaled to the space left to its nose edge: a turned nose's far half is
+  // foreshortened, so the far nostril gets a narrower field, and both fade at the edge.
+  const tipShift = Math.max(-.6, Math.min(.6, profile?.tip.x ?? 0)) * (1 - side);
+  const u = (p.x - tipShift) * .95 / (.95 - Math.sign(p.x - tipShift) * tipShift);
+  const tip = Math.exp(-(((u - tipX) / .45) ** 2) - ((p.y - tipY) / .32) ** 2);
+  const tipEnvelope = Math.min(envelope, Math.max(0, 1 - (u / .95) ** 2 - (p.y / .82) ** 2) ** 2);
   const scale = 1 + envelope * (regions ? 0 : a.width / 100 * .35 * lower) * (1 - side);
   // In profile the bridge is a silhouette. Restrict projection to a strip
   // along the observed root-tip line and taper out above the nostril rim.

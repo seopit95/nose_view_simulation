@@ -115,14 +115,16 @@ const fragment = `
       float bridge = exp(-square((q.y + 0.26) / 0.32));
       float side = abs(uProfile.x);
       vec2 tipCenter = mix(vec2(0.0, 0.30), uProfile.yz, side);
-      float tip = exp(-square((q.x - uProfile.y) / 0.45) - square((q.y - tipCenter.y) / 0.32));
+      // Same as inverseWarp: the far half of a turned tip gets a narrower field.
+      float tipShift = clamp(uProfile.y, -0.6, 0.6) * (1.0 - side);
+      float u = (q.x - tipShift) * 0.95 / (0.95 - sign(q.x - tipShift) * tipShift);
+      float tip = exp(-square((u - tipCenter.x) / 0.45) - square((q.y - tipCenter.y) / 0.32));
       q.x /= 1.0 + e * uAdjust.x * (1.0 - uDetailsReady) * 0.35 * lower * (1.0 - side);
       float alongRidge = clamp((original.y + 0.5) / max(0.001, tipCenter.y + 0.5), 0.0, 1.0);
       float ridgeX = tipCenter.x * (1.25 * alongRidge - 0.25);
       float strip = (1.0 - smoothstep(0.08, 0.52, abs(original.x - ridgeX))) * (1.0 - smoothstep(0.06, 0.32, original.y));
       q.x -= uProfile.x * e * uProjection * 0.22 * bridge * mix(1.0, strip, smoothstep(0.6, 1.0, side));
-      float tipShift = clamp(uProfile.y, -0.35, 0.35) * (1.0 - side);
-      float tipEnvelope = pow(max(0.0, 1.0 - square((original.x - tipShift) / 0.95) - square(original.y / 0.82)), 2.0);
+      float tipEnvelope = min(e, pow(max(0.0, 1.0 - square(u / 0.95) - square(original.y / 0.82)), 2.0));
       q.y += uAdjust.z * 0.16 * tip * tipEnvelope;
       if (uDetailsReady > 0.5) {
         if (uAdjust.y != 0.0) {
