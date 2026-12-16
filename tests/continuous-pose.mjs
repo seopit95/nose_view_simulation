@@ -95,6 +95,14 @@ try {
           if (performance.now() - start > 4000) throw Error('Frame ' + index + ': ' + status() + ' / tag ' + st.last);
           await tick();
         }
+        if (index >= length && !unsafe) {
+          // The status turns valid when lock returns, then the pipeline eases the
+          // effect in over 120 ms. Measure a frame delivered after that ramp.
+          const ready = performance.now();
+          while (performance.now() - ready < 180) await tick();
+          const delivered = st.delivered;
+          while (st.delivered === delivered) await tick();
+        }
         await tick(); await tick();
         ctx.drawImage(canvas, 0, 0);
         // Read the frame identifier from the same rendered copy as the nose pixels.
