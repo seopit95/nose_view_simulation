@@ -18,3 +18,8 @@ export function sanitizeAdjustments(value: Partial<Adjustments>): Adjustments {
     return [key, typeof n === 'number' && Number.isFinite(n) ? Math.max(-100, Math.min(100, n)) : 0];
   })) as Adjustments;
 }
+/** Slider value (−100…100) to effect (−1…1). Cubic ease-out: small moves show clearly (20 → ~49%), ±100 keeps the same maximum. */
+export function sliderResponse(value: number): number {
+  const t = Math.min(1, Math.abs(value) / 100);
+  return Math.sign(value) * (1 - (1 - t) ** 3);
+}

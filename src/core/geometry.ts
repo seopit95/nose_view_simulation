@@ -1,4 +1,4 @@
-import { sanitizeAdjustments, type Adjustments } from './adjustments';
+import { sanitizeAdjustments, sliderResponse, type Adjustments } from './adjustments';
 export { sanitizeAdjustments, ZERO, type Adjustments } from './adjustments';
 export type Point = { x: number; y: number; z?: number };
 export type NoseProfile = { turn: number; tip: Point };
@@ -24,14 +24,20 @@ export const QUALITY_TEXT: Record<QualityReason, string> = {
 
 /** Local inverse UV deformation, in nose-width / nose-height units. No physical measurements. */
 export function inverseWarp(p: Point, input: Partial<Adjustments>, profile?: NoseProfile, regions?: NoseRegions): Point {
-  const a = sanitizeAdjustments(input);
+  // Same slider response curve as the GPU; values stay in −100…100 units below.
+  const raw = sanitizeAdjustments(input);
+  const a = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, sliderResponse(v) * 100])) as Adjustments;
   if (profile && !Number.isFinite(profile.turn + profile.tip.x + profile.tip.y)) profile = undefined;
   const turn = profile ? Math.max(-1, Math.min(1, profile.turn)) : 0;
   const side = Math.abs(turn), tipX = (profile?.tip.x ?? 0) * side, tipY = .3 * (1 - side) + (profile?.tip.y ?? .3) * side;
   const envelope = Math.max(0, 1 - (p.x / .95) ** 2 - (p.y / .82) ** 2) ** 2;
   const lower = Math.exp(-(((p.y - .23) / .45) ** 2));
   const bridge = Math.exp(-(((p.y + .26) / .32) ** 2));
-  const tip = Math.exp(-(((p.x - tipX) / .45) ** 2) - ((p.y - tipY) / .32) ** 2);
+  // Center the tip lift on the observed tip even before the profile blend: a slight turn moves it off the midline.
+  const tip = Math.exp(-(((p.x - (profile?.tip.x ?? 0)) / .45) ** 2) - ((p.y - tipY) / .32) ** 2);
+  // Its falloff follows the tip too (bounded, frontal blend only) so both sides of a turned tip fade alike.
+  const tipShift = Math.max(-.35, Math.min(.35, profile?.tip.x ?? 0)) * (1 - side);
+  const tipEnvelope = envelope > 0 ? Math.max(0, 1 - ((p.x - tipShift) / .95) ** 2 - (p.y / .82) ** 2) ** 2 : 0;
   const scale = 1 + envelope * (regions ? 0 : a.width / 100 * .35 * lower) * (1 - side);
   // In profile the bridge is a silhouette. Restrict projection to a strip
   // along the observed root-tip line and taper out above the nostril rim.
@@ -41,7 +47,7 @@ export function inverseWarp(p: Point, input: Partial<Adjustments>, profile?: Nos
   const strip = (1 - smooth((Math.abs(p.x - ridgeX) - .08) / .44)) * (1 - smooth((p.y - .06) / .26));
   const projection = bridge * (1 + ridgeMix * (strip - 1));
   let q = { x: p.x / scale - turn * envelope * a.projection / 100 * .22 * projection,
-    y: p.y + a.tip / 100 * .16 * tip * envelope };
+    y: p.y + a.tip / 100 * .16 * tip * tipEnvelope };
   if (!regions) return q;
   const weight = (q: Point, r: NoseRegion) => Math.max(0, 1 - ((q.x - r.center.x) / r.radius.x) ** 2 - ((q.y - r.center.y) / r.radius.y) ** 2) ** 3 * r.visibility;
   // Each bounded, compact field is composed in a fixed order. A detail never
@@ -310,7 +316,10 @@ function evaluateFilter(p: Point[], m: number[], width: number, height: number):
   const projectedWidth = distance(pixel(98), pixel(327));
   if (noseHeight < 12 || noseHeight > faceHeight * .5 || (blend === 0 && (eyeSpan < 8 || projectedWidth < 8 || projectedWidth > eyeSpan || noseHeight > eyeSpan * 1.5))) return fail('invalid');
   const center = { x: (top.x + bottom.x) / 2, y: (top.y + bottom.y) / 2 };
-  if (blend === 0) return pass({ center, axis: { x: (right.x - left.x) / eyeSpan, y: (right.y - left.y) / eyeSpan }, width: projectedWidth, height: noseHeight });
+  if (blend === 0) {
+    const axis = { x: (right.x - left.x) / eyeSpan, y: (right.y - left.y) / eyeSpan };
+    return pass({ center, axis, width: projectedWidth, height: noseHeight, profile: frontalProfile(tip, center, axis, projectedWidth, noseHeight) });
+  }
   if ([1, 2, 168, 98, 327].some(i => !Number.isFinite(p[i].z))) return fail('invalid');
   const depthWidth = Math.hypot((p[98].x - p[327].x) * width, (p[98].y - p[327].y) * height, (p[98].z! - p[327].z!) * width);
   if (depthWidth < 8 || depthWidth > faceHeight * .4) return fail('invalid');
@@ -333,6 +342,13 @@ function evaluateFilter(p: Point[], m: number[], width: number, height: number):
   if (Math.abs(localTip.x) > .8 || Math.abs(localTip.y) > .7) return fail('invalid');
   return pass({ center, axis, width: noseWidth, height: noseHeight,
     profile: { turn: Math.sign(yaw) * blend, tip: localTip } });
+}
+
+/** Frontal frames carry no side turn, only the observed tip in nose units, clamped like the profile tip. */
+function frontalProfile(tip: Point, center: Point, axis: Point, width: number, height: number): NoseProfile {
+  const x = ((tip.x - center.x) * axis.x + (tip.y - center.y) * axis.y) / width;
+  const y = (-(tip.x - center.x) * axis.y + (tip.y - center.y) * axis.x) / height;
+  return { turn: 0, tip: { x: Math.max(-.8, Math.min(.8, x)), y: Math.max(-.7, Math.min(.7, y)) } };
 }
 
 /** Conservative preview gates; this is not a calibrated medical pose/occlusion estimator. */
@@ -367,8 +383,8 @@ export function evaluateFace(faces: Point[][], matrices: number[][], width: numb
   const noseWidth = distance(pixel(98), pixel(327));
   const noseHeight = distance(top, bottom);
   if (noseWidth < 8 || noseHeight < 12 || noseWidth > eyeSpan || noseHeight > eyeSpan * 1.5) return fail('invalid');
-  const frame: NoseFrame = { center: { x: (top.x + bottom.x) / 2, y: (top.y + bottom.y) / 2 },
-    axis: { x: (re.x - le.x) / eyeSpan, y: (re.y - le.y) / eyeSpan }, width: noseWidth, height: noseHeight };
+  const center = { x: (top.x + bottom.x) / 2, y: (top.y + bottom.y) / 2 }, axis = { x: (re.x - le.x) / eyeSpan, y: (re.y - le.y) / eyeSpan };
+  const frame: NoseFrame = { center, axis, width: noseWidth, height: noseHeight, profile: frontalProfile(pixel(1), center, axis, noseWidth, noseHeight) };
   if (noseIsCropped(frame, width, height)) return fail('cropped');
   frame.regions = noseRegions(p, frame, width, height);
   return {

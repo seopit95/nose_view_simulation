@@ -79,6 +79,7 @@
 - 갱신: `npm run build` 후 `npx wrangler@4 deploy --assets=./dist --name=noseview --compatibility-date=2026-12-07`. `wrangler pages ...`는 Workers로 위임되어 실패한다.
 - claude.ai 아티팩트는 카메라(getUserMedia)를 막으므로 사용하지 않는다.
 - 웹판 PNG 저장은 브라우저 다운로드이며 Electron 저장 정책의 검증 근거가 아니다. 900px 이하 화면은 카메라 미리보기를 화면 가득 표시하고 조절·설정을 하단 시트(올리기 40dvh / 내리기 손잡이만, `코 조절`·`카메라 · 톤` 탭)에 두며, 시트 패널은 카메라의 조상이 아닌 별도 스크롤 영역이다(iOS는 스크롤 조상 안의 fixed 요소를 잘라냄). 조절 영역 표시·거울 보기 행, 하단 안내문, 영상 위 원본/가상 라벨, `비교` 보기 탭, 비교안 보관(A/B/C)은 모바일에서 숨기고 `가상 보기`로 바로 시작한다(사용자 요청 2026-12-16). 장치를 고르지 않으면 전면 카메라(`facingMode: user`)를 우선 요청한다. 실제 iPhone Safari 동작은 미검증이다.
+- 조절 반응·코끝 중심(2026-12-16, 웹·Electron 공통 소스): 코 조절 9개 항목은 `sliderResponse`(3차 ease-out, 20→약 49%, ±100은 기존 최대 유지)를 CPU `inverseWarp`와 셰이더에 같이 적용한다. 약 40° 미만 회전에서 코끝 상하 가우시안과 감쇠 범위는 코 중심선이 아니라 관측된 코끝(랜드마크 1)을 따른다(`tests/turned-tip.test.ts`). 같은 날 Electron 검사에서 `profile-filter`의 콧날개 단계가 yaw 24·8개 항목 동시 조합·콧날개 ±100에서 보호 영역 밖 1픽셀(`outside: 1`)로 실패한다(선형 반응으로 되돌리면 15단계 통과). live-filter·continuous-pose·full-profile 실패는 변경 전 코드에서도 같았다. 실제 고개 회전 웹캠 확인은 미검증이다.
 
 ## macOS 배포 서명 경계
 

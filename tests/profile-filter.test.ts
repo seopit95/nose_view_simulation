@@ -91,7 +91,9 @@ it('코 라인 조절은 좌우 측면에서 반대 방향으로 돌출하고 �
   const left = inverseWarp(position, adjustment, { turn: -1, tip: { x: -.3, y: .3 } });
   expect(right.x).toBeLessThan(-.03); expect(left.x).toBeGreaterThan(.03);
   expect(left.x).toBeCloseTo(-right.x);
-  expect(inverseWarp(position, adjustment, { turn: 0, tip: { x: .3, y: .1 } })).toEqual(inverseWarp(position, adjustment));
+  // Frontal width, bridge and projection ignore the tip position; only the tip lift follows the observed tip.
+  const frontal = { ...adjustment, tip: 0 };
+  expect(inverseWarp(position, frontal, { turn: 0, tip: { x: .3, y: .1 } })).toEqual(inverseWarp(position, frontal));
 });
 
 it('측면 최대 조절에도0변형·국소 경계·유한 좌표와 연속성을 보존한다', () => {
