@@ -42,12 +42,13 @@ export default function App() {
   const [slots, setSlots] = useState<(Adjustments | null)[]>([null, null, null]);
   // Phones show the simulated face directly, without the before/after split.
   const phone = useRef(window.matchMedia('(max-width: 900px)')).current;
+  const [isPhone, setIsPhone] = useState(phone.matches);
   const [mode, setMode] = useState<ViewMode>(phone.matches ? 'simulation' : 'compare'), [split, setSplit] = useState(.5), [hold, setHold] = useState(false);
   const [paused, setPausedState] = useState(false), pauseRequested = useRef(false);
   const [previewExpanded, setPreviewExpanded] = useState(false);
   const [captureOpen, setCaptureOpen] = useState(true), [contourOpen, setContourOpen] = useState(false);
   // Phone layout only: the controls below the camera open and close as a bottom sheet.
-  const [sheetOpen, setSheetOpen] = useState(true), [sheetPanel, setSheetPanel] = useState<'contour' | 'capture'>('capture');
+  const [sheetOpen, setSheetOpen] = useState(false), [sheetPanel, setSheetPanel] = useState<'contour' | 'capture'>('contour');
   const [fullscreen, setFullscreen] = useState(false);
   const workspace = useRef<HTMLDivElement>(null), fullscreenToggle = useRef<HTMLButtonElement>(null);
   const nativeFullscreenSince = useRef<number | null>(null), exitingFullscreen = useRef(false);
@@ -210,9 +211,9 @@ export default function App() {
     const image = viewport.current?.capture(`웹캠 캡처 · ${new Date().toLocaleString('ko-KR')}`);
     if (image) setExportImage(image);
   }
-  useEffect(() => { if (source === 'camera') setSheetPanel('contour'); }, [source]);
+  useEffect(() => { if (source === 'camera') { setSheetPanel('contour'); setSheetOpen(true); } }, [source]);
   useEffect(() => {
-    const leaveCompare = () => { if (phone.matches) setMode(current => current === 'compare' ? 'simulation' : current); };
+    const leaveCompare = () => { setIsPhone(phone.matches); if (phone.matches) setMode(current => current === 'compare' ? 'simulation' : current); };
     phone.addEventListener('change', leaveCompare); return () => phone.removeEventListener('change', leaveCompare);
   }, [phone]);
   useEffect(() => {
@@ -310,7 +311,7 @@ export default function App() {
       <div className="sheet-handle">
         {isFilter ? <strong>카메라 설정</strong> : <div className="sheet-tabs" role="group" aria-label="아래 시트 내용">
           {(['contour', 'capture'] as const).map(panel => <button key={panel} aria-pressed={sheetPanel === panel}
-            onClick={() => { setSheetPanel(panel); setSheetOpen(true); }}>{panel === 'contour' ? '코 조절' : '카메라 · 톤'}</button>)}</div>}
+            onClick={() => { setSheetPanel(panel); setSheetOpen(true); }}>{panel === 'contour' ? '코 조절' : '톤 보정'}</button>)}</div>}
         <button className="sheet-toggle" aria-expanded={sheetOpen} onClick={() => setSheetOpen(open => !open)}>{sheetOpen ? '내리기' : '올리기'}</button>
       </div>
       <aside id="capture-environment" className="left-panel" inert={!captureOpen || fullscreen} aria-hidden={!captureOpen || fullscreen}><div className="section-heading"><h2>촬영 환경</h2></div>
@@ -321,7 +322,7 @@ export default function App() {
             <option value="">기본 카메라</option>{devices.map((item, index) => <option key={item.deviceId || index} value={item.deviceId}>{item.label || `웹캠 ${index + 1}`}</option>)}
           </select>
           <button className={`camera-connect ${source === 'camera' ? 'connected' : ''}`} disabled={!working} onClick={() => source === 'camera' || connecting ? disconnect() : void connectCamera()}>
-            <Icon name="camera" size={18}/>{connecting ? '연결 취소' : source === 'camera' ? '웹캠 연결 해제' : '웹캠 연결'}</button>
+            <Icon name="camera" size={18}/>{connecting ? '연결 취소' : source === 'camera' ? isPhone ? '카메라 끄기' : '웹캠 연결 해제' : '웹캠 연결'}</button>
           <p className="device-hint">{source === 'camera' ? cameraLabel : '일반 USB 웹캠을 연결할 수 있어요.'}</p>
         </div>
         <section className="beauty-panel" aria-label="촬영 보정">
@@ -377,7 +378,7 @@ export default function App() {
           <span className={`source-badge ${source === 'camera' && !paused ? 'live' : ''}`}><span className="dot"/>{source === 'camera' ? paused ? 'PAUSED' : 'LIVE' : 'STANDBY'}</span></div></div>
           <div className={`photo-stage ${hasFrame ? 'has-frame' : ''}`}>
             <Viewport ref={viewport} adjustments={displayAdjustments} beauty={displayBeauty} correctionActive={correctionActive} liveFilter={isFilter} mode={isFilter ? 'simulation' : hold ? 'original' : mode} split={split} mirror={source === 'camera' && mirror} ready={hasFrame} onSplit={setSplit} onError={fatal} showGuide={!isFilter && guide} selectedControl={selectedControl}/>
-            {!hasFrame && <div className="empty-preview"><div className="face-outline"><Icon name="face" size={64}/></div><h3>{engine === 'loading' ? '시뮬레이션을 준비하고 있어요' : connecting ? '웹캠 영상을 기다리고 있어요' : error ? '영상을 확인해 주세요' : '얼굴이 보이면 시작할 수 있어요'}</h3><p>{error || (connecting ? '카메라 권한창이 뜨면 허용해 주세요. 연결된 웹캠의 첫 영상을 기다리고 있습니다.' : source === 'off' ? fullscreen ? '전체화면을 닫고 웹캠을 다시 연결하세요.' : isFilter ? '위에서 웹캠을 연결하세요. 고정한 보정값으로 시작합니다.' : '촬영 환경에서 웹캠을 연결하세요.' : '웹캠에서 첫 영상을 기다리고 있습니다.')}</p>{engine === 'error' && <button className="secondary-button" onClick={() => window.location.reload()}>앱 다시 불러오기</button>}</div>}
+            {!hasFrame && <div className="empty-preview"><div className="face-outline"><Icon name="face" size={64}/></div><h3>{engine === 'loading' ? '시뮬레이션을 준비하고 있어요' : connecting ? isPhone ? '카메라를 켜는 중이에요' : '웹캠 영상을 기다리고 있어요' : error ? '영상을 확인해 주세요' : isPhone ? '카메라를 켜면 바로 시작해요' : '얼굴이 보이면 시작할 수 있어요'}</h3><p>{error || (connecting ? isPhone ? '카메라 권한창이 뜨면 허용해 주세요.' : '카메라 권한창이 뜨면 허용해 주세요. 연결된 웹캠의 첫 영상을 기다리고 있습니다.' : source === 'off' ? isPhone ? '영상은 이 기기에서만 처리하고 저장하지 않아요.' : fullscreen ? '전체화면을 닫고 웹캠을 다시 연결하세요.' : isFilter ? '위에서 웹캠을 연결하세요. 고정한 보정값으로 시작합니다.' : '촬영 환경에서 웹캠을 연결하세요.' : '웹캠에서 첫 영상을 기다리고 있습니다.')}</p>{isPhone && source === 'off' && !connecting && engine !== 'error' && <button className="primary-button" disabled={!working} onClick={() => void connectCamera()}>카메라 켜기</button>}{engine === 'error' && <button className="secondary-button" onClick={() => window.location.reload()}>앱 다시 불러오기</button>}</div>}
             {hasFrame && (!activeQuality?.ok || (isFilter && filterStrength === 0)) && <div className="quality-overlay"><Icon name="face"/><span>{status}<small>{activeQuality?.reason === 'missing' ? '조절값을 유지하고 있습니다. 얼굴을 조금 정면으로 돌리면 다시 추적할 수 있습니다.' : correctionActive ? '촬영 보정은 유지되며 코 변형은 대기합니다.' : '현재 원본 영상만 표시하고 있습니다.'}</small></span></div>}
           </div>
           <div className="preview-bottom"><div className={`tracking-status ${activeQuality?.ok && (!isFilter || filterStrength > 0) ? 'valid' : ''}`}><span className="dot"/>{status}</div><div className="preview-actions">
@@ -403,7 +404,7 @@ export default function App() {
         {canAdjust && profileOnly && <p className="region-note">측면에서 보이는 윤곽만 조절합니다. 양쪽 폭 설정은 정면으로 돌아오면 다시 적용됩니다.</p>}
         {canAdjust && !regionsAvailable && <p className="region-note" role="status">코끝·콧날개·콧구멍·비주 경계가 선명하지 않아 세부 조절을 기다립니다. 코를 가리지 말고 정면을 바라봐 주세요.</p>}
         <div className="sliders basic-controls">{NOSE_CONTROLS.filter(c => c.basic).map(noseControl)}</div>
-        <details className="control-details nose-details"><summary><span>세부 조절</span><small>{detailCount ? `${detailCount}개 적용 중` : '적용 없음'}</small></summary>
+        <details className="control-details nose-details" open={isPhone || undefined}><summary><span>세부 조절</span><small>{detailCount ? `${detailCount}개 적용 중` : '적용 없음'}</small></summary>
           {NOSE_CONTROLS.filter(c => !c.basic && c.key !== 'projection').map(noseControl)}
           <div className="profile-control">{NOSE_CONTROLS.filter(c => c.key === 'projection').map(noseControl)}
             <p className="profile-control-note">정면에서는 변화가 보이지 않습니다.<br/>고개를 돌려 보이는 콧대 윤곽을 확인하세요.</p>

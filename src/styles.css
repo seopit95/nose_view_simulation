@@ -387,16 +387,10 @@ dialog::backdrop { background: #172b4e66; backdrop-filter: blur(5px); }
 /* Phone and narrow tablet: the camera fills the screen above a bottom sheet. The sheet panels scroll on their own,
    never as an ancestor of the camera, because iOS clips fixed elements inside a scrolling ancestor. */
 @media (max-width: 900px) {
+  /* Phones show only the live face, a nose sheet and a tone sheet. */
   .app-shell { height: 100dvh; min-width: 0; overflow: hidden; }
-  .topbar { height: 56px; flex-wrap: nowrap; gap: 6px; padding: 0 8px; }
-  .brand > span:not(.brand-mark), .prototype-tag, .app-footer, .new-session svg { display: none; }
-  .brand-mark { width: 34px; height: 34px; border-radius: 12px; }
-  .topbar-center { flex: 1; }
-  .session-tabs { flex: 1; padding: 3px; border-radius: 12px; }
-  .session-tabs button { flex: 1; min-height: 36px; padding: 6px 4px; font-size: 12px; border-radius: 9px; white-space: nowrap; }
-  .topbar-actions { gap: 4px; }
-  .new-session { min-height: 36px; padding: 6px 8px; font-size: 11px; border-radius: 10px; white-space: nowrap; }
-  .toast { top: 64px; bottom: auto; width: max-content; max-width: calc(100vw - 24px); }
+  .topbar, .app-footer { display: none; }
+  .toast { top: 12px; bottom: auto; width: max-content; max-width: calc(100vw - 24px); }
 
   .workspace:not(.camera-fullscreen) { --handle: 52px; --sheet: calc(var(--handle) + env(safe-area-inset-bottom)); display: block; padding: 0; }
   .workspace.sheet-open:not(.camera-fullscreen) { --sheet: 40dvh; }
@@ -404,19 +398,23 @@ dialog::backdrop { background: #172b4e66; backdrop-filter: blur(5px); }
     content: ''; position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; height: var(--sheet);
     background: var(--surface); border-radius: 20px 20px 0 0; box-shadow: 0 -6px 28px #10182724;
   }
-  .workspace:not(.camera-fullscreen) :is(.page-heading, .under-preview, .filter-summary, .simulation-notice) { display: none; }
+  .workspace:not(.camera-fullscreen) :is(.page-heading, .under-preview, .filter-summary, .simulation-notice,
+    .preview-toolbar, .image-badges, .tracking-status, .preview-actions button:first-child) { display: none; }
 
   .workspace:not(.camera-fullscreen) .preview-card:not(.preview-expanded) {
-    position: fixed; top: 56px; left: 0; right: 0; bottom: var(--sheet); z-index: 1;
+    position: fixed; top: 0; left: 0; right: 0; bottom: var(--sheet); z-index: 1;
     border: 0; border-radius: 0; box-shadow: none; background: #101827;
   }
-  .workspace:not(.camera-fullscreen) :is(.image-badges, .view-tabs button:first-child, .options-section) { display: none; }
-  .preview-toolbar { height: 44px; padding: 0 8px; gap: 6px; background: var(--surface); }
-  .workspace:not(.camera-fullscreen) :is(.preview-note, .preview-tools > .preview-size) { display: none; }
   .photo-stage { min-height: 0; background: #101827; }
-  .preview-bottom { min-height: 40px; padding: 2px 8px; flex-wrap: nowrap; background: var(--surface); }
-  .tracking-status { min-width: 0; font-size: 10px; white-space: nowrap; overflow: hidden; }
-  .preview-actions button { padding: 6px; font-size: 10px; }
+  .empty-preview .primary-button { min-width: 180px; min-height: 48px; font-size: 15px; }
+  .quality-overlay { left: 10px; right: 10px; bottom: 62px; padding: 10px; }
+  /* The only control on the picture: hold to compare with the original. */
+  .workspace:not(.camera-fullscreen) .preview-bottom { position: absolute; right: 10px; bottom: 10px; min-height: 0; padding: 0; }
+  .workspace:not(.camera-fullscreen) .preview-actions button {
+    min-height: 42px; padding: 8px 14px; border-radius: 21px; background: #101827b8; color: #fff; font-size: 12px; font-weight: 600;
+    backdrop-filter: blur(8px); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  }
+  .workspace:not(.camera-fullscreen) .preview-actions button:disabled { display: none; }
 
   .workspace:not(.camera-fullscreen) .sheet-handle {
     position: fixed; left: 0; right: 0; bottom: calc(var(--sheet) - var(--handle)); z-index: 7; height: var(--handle);
@@ -442,8 +440,21 @@ dialog::backdrop { background: #172b4e66; backdrop-filter: blur(5px); }
   .workspace.sheet-contour:not(.camera-fullscreen) .left-panel,
   .workspace.sheet-capture:not(.camera-fullscreen) .right-panel,
   .filter-view .workspace:not(.camera-fullscreen) :is(.left-panel, .right-panel) { display: none; }
-  .workspace:not(.camera-fullscreen) .left-panel > :is(.section-heading, .panel-intro),
-  .workspace:not(.camera-fullscreen) .right-panel .control-scroll > :is(.section-heading, .panel-intro) { display: none; }
+
+  /* Nose sheet: reset plus every slider in one flat list. */
+  .workspace:not(.camera-fullscreen) .right-panel :is(.section-heading, .panel-intro, .nose-preset, .adjustment-heading > span,
+    .nose-details > summary, .profile-control .secondary-button, .options-section, .export-section) { display: none; }
+  .workspace:not(.camera-fullscreen) .adjustment-heading { justify-content: flex-end; margin-top: 0; }
+  .workspace:not(.camera-fullscreen) .adjustment-heading button { min-height: 34px; padding: 7px 12px; font-size: 12px; }
+  /* Tone sheet: presets and sliders, then the camera switch while it is on. */
+  .workspace:not(.camera-fullscreen) .left-panel > :is(.section-heading, .panel-intro, .shooting-tips, .privacy-note),
+  .workspace:not(.camera-fullscreen) .camera-card > :not(.camera-connect),
+  .workspace:not(.camera-fullscreen) .camera-card:not(:has(.connected)),
+  .workspace:not(.camera-fullscreen) .beauty-panel > :is(h3, p, .saved-beauty) { display: none; }
+  .workspace:not(.camera-fullscreen) .camera-card { order: 1; margin-top: 18px; padding: 0; background: none; box-shadow: none; }
+  .workspace:not(.camera-fullscreen) .beauty-panel { margin-top: 0; padding: 0; box-shadow: none; }
+  .workspace:not(.camera-fullscreen) .beauty-presets { display: flex; overflow-x: auto; margin: 6px -14px 0; padding: 2px 14px 6px; scrollbar-width: none; }
+  .workspace:not(.camera-fullscreen) .beauty-presets button { flex-shrink: 0; min-height: 36px; padding: 8px 14px; }
   .filter-controls select { width: 100%; }
   .filter-controls .camera-connect { flex: 1; }
   .slider-field input[type=range], .beauty-control input[type=range] { min-height: 30px; }
