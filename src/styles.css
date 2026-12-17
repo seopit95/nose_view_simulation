@@ -301,6 +301,30 @@ dialog::backdrop { background: #172b4e66; backdrop-filter: blur(5px); }
 @keyframes dialog-in { from { opacity: 0; transform: translateY(7px) scale(.99); } to { opacity: 1; transform: none; } }
 @keyframes toast-in { from { opacity: 0; translate: 0 6px; } to { opacity: 1; translate: 0 0; } }
 
+/* Phone-only greeting on page load (LoveIntro). Fades out by itself; a tap skips it. */
+.love-intro { position: fixed; inset: 0; z-index: 30; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; overflow: hidden; text-align: center; color: #d6336c; background: radial-gradient(120% 75% at 50% 36%, #fff7fa 0%, #ffdbe8 46%, #ffb1cd 100%); animation: love-out .6s 5.4s both; -webkit-tap-highlight-color: transparent; }
+.love-intro svg { fill: currentColor; }
+.love-float { position: absolute; bottom: -48px; height: auto; color: #ff7fab; opacity: 0; animation: love-rise 4s ease-in infinite; }
+.love-float:nth-child(3n) { color: #fff; }
+.love-float:nth-child(4n) { color: #ff4f8b; }
+.love-heart { position: relative; display: grid; place-items: center; width: 132px; height: 132px; animation: love-pop .7s .1s both cubic-bezier(.34, 1.56, .64, 1); }
+.love-heart::before, .love-heart::after { content: ''; position: absolute; inset: 14px; border-radius: 50%; border: 2px solid #ff6f9f; opacity: 0; animation: love-ring 1.8s .9s ease-out infinite; }
+.love-heart::after { animation-delay: 1.8s; }
+.love-beat { width: 104px; color: #ff4f8b; filter: drop-shadow(0 10px 18px #ff4f8b55); animation: love-beat 1.2s .8s ease-in-out infinite; }
+.love-intro h1 { display: flex; align-items: center; justify-content: center; margin: 4px 0 0; font-size: clamp(34px, 11vw, 46px); font-weight: 800; letter-spacing: -.01em; line-height: 1.2; text-shadow: 0 2px 0 #fff, 0 6px 18px #ff7fab66; }
+.love-intro h1 span { animation: love-pop .6s calc(.7s + var(--i) * .1s) both cubic-bezier(.34, 1.56, .64, 1), love-bob 1.8s calc(1.9s + var(--i) * .12s) ease-in-out infinite; }
+.love-mark { width: .72em; margin-left: .18em; color: #ff4f8b; animation: love-pop .6s 1.5s both cubic-bezier(.34, 1.56, .64, 1), love-beat 1.2s 2.1s ease-in-out infinite; }
+.love-intro p { margin: 0; color: #b0305c; font-size: 16px; font-weight: 600; line-height: 1.7; animation: love-up .7s 1.9s both; }
+.love-intro small { margin-top: 18px; color: #c96a8b; font-size: 12px; animation: love-up .7s 2.6s both, love-blink 1.6s 3.3s ease-in-out infinite; }
+@keyframes love-pop { from { opacity: 0; transform: translateY(18px) scale(.3) rotate(-14deg); } to { opacity: 1; transform: none; } }
+@keyframes love-bob { 50% { translate: 0 -5px; } }
+@keyframes love-beat { 0%, 100% { scale: 1; } 14% { scale: 1.16; } 28% { scale: 1; } 42% { scale: 1.1; } 56% { scale: 1; } }
+@keyframes love-ring { from { opacity: .7; transform: scale(.7); } to { opacity: 0; transform: scale(1.7); } }
+@keyframes love-rise { 0% { opacity: 0; transform: translateY(0) rotate(-12deg) scale(.6); } 15% { opacity: .85; } 100% { opacity: 0; transform: translate(22px, -105vh) rotate(18deg) scale(1.15); } }
+@keyframes love-up { from { opacity: 0; translate: 0 10px; } to { opacity: 1; translate: 0 0; } }
+@keyframes love-blink { 50% { opacity: .45; } }
+@keyframes love-out { to { opacity: 0; visibility: hidden; } }
+
 /* Minimum desktop window: preserve controls and image proportions rather than crop. */
 @media (min-width: 1600px) {
   .workspace { gap: 30px; padding: 30px 36px 24px; }

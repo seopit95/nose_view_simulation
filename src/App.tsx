@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { QUALITY_TEXT, liveFilterStrength, type Quality } from './core/geometry';
 import { NOSE_CONTROLS, ZERO, sanitizeAdjustments, type Adjustments } from './core/adjustments';
 import { Pipeline, type TrackedFrame } from './tracking/pipeline';
@@ -8,6 +8,7 @@ import { ExportDialog } from './components/ExportDialog';
 import { BEAUTY_CONTROLS, BEAUTY_PRESETS, DEFAULT_BEAUTY, beautyLabel, skinZones, type BeautySettings } from './core/beauty';
 import { DEFAULT_PREFERENCES, PREFERENCES_KEY, getNosePreset, parsePreferences, serializePreferences, type Preferences } from './core/preferences';
 import { SettingsDialog } from './components/SettingsDialog';
+import { LoveIntro } from './components/LoveIntro';
 
 type Source = 'camera' | 'off';
 type FilterLook = { adjustments: Adjustments; beauty: BeautySettings; nosePresetId: string };
@@ -43,6 +44,7 @@ export default function App() {
   // Phones show the simulated face directly, without the before/after split.
   const phone = useRef(window.matchMedia('(max-width: 900px)')).current;
   const [isPhone, setIsPhone] = useState(phone.matches);
+  const [intro, setIntro] = useState(phone.matches), closeIntro = useCallback(() => setIntro(false), []);
   const [mode, setMode] = useState<ViewMode>(phone.matches ? 'simulation' : 'compare'), [split, setSplit] = useState(.5), [hold, setHold] = useState(false);
   const [paused, setPausedState] = useState(false), pauseRequested = useRef(false);
   const [previewExpanded, setPreviewExpanded] = useState(false);
@@ -419,6 +421,7 @@ export default function App() {
       </aside>
     </div>
     <footer className="app-footer"><span><span className={`dot ${working ? 'on' : ''}`}/>{working ? '로컬 엔진 준비 완료' : engine === 'loading' ? '로컬 엔진 준비 중' : '엔진 확인 필요'}</span><span>NoseView 0.9.0 · 상담용 개발 시제품</span><span>외부 서버 연결 없음</span></footer>
+    {intro && <LoveIntro onDone={closeIntro}/>}
     {toast && <div className="toast" role="status"><Icon name="check" size={17}/>{toast}</div>}
     {exportImage && <ExportDialog dataUrl={exportImage} correctionLabel={beautyLabel(beauty)} onClose={() => setExportImage(null)} onSaved={() => setToast('비교 이미지 저장을 완료했습니다.')}/>}
     {settingsOpen && <SettingsDialog preferences={preferences} selectedNoseId={selectedNoseId} beauty={beauty} adjustments={adjustments} warning={settingsWarning} onSave={savePreferences} onClose={() => setSettingsOpen(false)}/>}
